@@ -183,6 +183,15 @@ Changes go live by pushing to `main` on GitHub; a bad release is undone in Verce
 
 **Cautions:** rolling back before 093ec48 makes rubber tables show Chicago scores until you roll forward. Rolling back before e59a9ee loses the activity log and duplicate checks, and before cc80312 brings back the old vulnerability rule for new boards.
 
+## Home-screen app (PWA)
+
+Added 30 Nov 2026. Players can put the app on their home screen and open it full-screen like an ordinary app, with the gold-spade icon.
+
+- `manifest.json` gives the name, colours and icons; `icons/` holds the PNG icons (iPhone home-screen icons must be PNG, not SVG); `index.html` links both.
+- There is deliberately **no service worker / offline mode**: every score is saved on the server, and caching the app on phones could leave someone on an old version after a fix is pushed.
+- On iPhone a home-screen copy keeps its own storage, separate from Safari, so players log in once more the first time they open it.
+- To undo: delete `manifest.json` and `icons/`, and the two `<link>` lines in `index.html` (or roll back in Vercel as below).
+
 ## Known issues and open items
 
 The app is stable; the main loose end is the player code.

@@ -718,19 +718,19 @@ table.mini td:nth-child(2) { padding-right: 10px; }
 /* Board cards (Other results, and other tables on the entry screen): round compass in the
    top right. Declarer's seat shows the contract; green = made, red = down, grey = passed out.
    Class names are bc-* so they don't clash with the .compass declarer picker (2 Dec). */
-.pl-top2 { display: flex; align-items: flex-start; gap: 10px; }
+.pl-top2 { display: flex; align-items: flex-start; gap: 8px; }
 .pl-top2 .pl-left { flex: 1; min-width: 0; }
 .pl-top2 .pl-names { margin-top: 0; }
 .bcomp {
   --c: #1b7a3d; --tint: #e7f4ec;
-  position: relative; flex: none; width: 118px; height: 118px; margin: 2px 4px 0 0;
+  position: relative; flex: none; width: 100px; height: 100px; margin: 2px 2px 0 0;
   border: 3px solid var(--c); border-radius: 50%; background: var(--tint);
 }
 .bcomp.down { --c: #b3261e; --tint: #fbe8e6; }
 .bcomp.pass { --c: #8a948f; --tint: #f1f2f1; }
 .bcomp::before, .bcomp::after { content: ""; position: absolute; background: var(--c); opacity: .25; }
-.bcomp::before { left: 50%; top: 24px; bottom: 24px; width: 2px; transform: translateX(-50%); }
-.bcomp::after { top: 50%; left: 30px; right: 30px; height: 2px; transform: translateY(-50%); }
+.bcomp::before { left: 50%; top: 21px; bottom: 21px; width: 2px; transform: translateX(-50%); }
+.bcomp::after { top: 50%; left: 26px; right: 26px; height: 2px; transform: translateY(-50%); }
 .bcomp.pass::before, .bcomp.pass::after { display: none; }
 .bc-p { position: absolute; font: 800 1.05rem var(--sans); color: var(--c); line-height: 1; z-index: 1; }
 .bc-p.N { top: 5px; left: 50%; transform: translateX(-50%); }
@@ -739,12 +739,12 @@ table.mini td:nth-child(2) { padding-right: 10px; }
 .bc-p.E { right: 7px; top: 50%; transform: translateY(-50%); }
 .bc-p.bc-decl {
   background: var(--c); color: #fff; border-radius: 9px; padding: 4px 7px;
-  font: 800 1.5rem var(--sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  font: 800 1.35rem var(--sans); white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
 }
 .bc-p.bc-decl.N { top: -4px; } .bc-p.bc-decl.S { bottom: -4px; }
 .bc-p.bc-decl.W { left: -6px; } .bc-p.bc-decl.E { right: -6px; }
 .bc-p.bc-decl .suit, .bc-p.bc-decl .suit.red { color: #fff; }
-.bc-mid { position: absolute; inset: 24px 28px; display: grid; place-items: center; font: 800 .85rem var(--sans); color: var(--c); text-align: center; line-height: 1.15; z-index: 1; }
+.bc-mid { position: absolute; inset: 20px 22px; display: grid; place-items: center; font: 800 .8rem var(--sans); color: var(--c); text-align: center; line-height: 1.15; z-index: 1; }
 /* Declaring pair's names: green if made, red if down */
 .nm.made { color: #1b7a3d; }
 .nm.down { color: #b3261e; }

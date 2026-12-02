@@ -127,7 +127,7 @@ A pair sets up a table, plays four boards entering each result, then moves on to
 - Board numbers changed on one phone appear on the other within 20 seconds.
 - **Start again on this phone** clears what the phone remembers (table, names, half-entered boards) but keeps saved results and the login.
 
-**Viewing results:** Other results shows a board grid (faint green ✓ on boards this pair has played) and a page per board with ‹ › arrows. Day summary ranks everyone and highlights this phone's pair in gold with "You". Hiding unplayed boards is done on the phone only, so a determined player with browser developer tools could still see them.
+**Viewing results:** Other results shows a board grid (faint green ✓ on boards this pair has played) and a page per board with ‹ › arrows. Each table's card (`playCard` / `boardCompass` in app.js, `.bcomp` / `.bc-*` in styles.css) has a round compass top right with the contract at the declarer's seat: green made, red down, grey passed out. The declaring pair's names are green/red to match, and the line under it uses short wording ("N/S vul · Made +3") so it stays on one line (2 Dec 2026). East/West colour is purple (`--ew`), not rust, so it can't be confused with "down" red. Day summary ranks everyone and highlights this phone's pair in gold with "You". Hiding unplayed boards is done on the phone only, so a determined player with browser developer tools could still see them.
 
 ## Organiser tasks
 

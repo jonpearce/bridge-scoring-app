@@ -748,3 +748,4 @@ table.mini td:nth-child(2) { padding-right: 10px; }
 /* Declaring pair's names: green if made, red if down */
 .nm.made { color: #1b7a3d; }
 .nm.down { color: #b3261e; }
+.bcomp.pass .bc-mid { inset: 8px; font-size: 1.05rem; }

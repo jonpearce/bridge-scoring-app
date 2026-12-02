@@ -1372,11 +1372,16 @@ function othersOnBoard(board, mySessionId) {
   return `<p class="muted">${plays.length} other table${plays.length > 1 ? 's' : ''}</p>` + plays.map((p) => playCard(p)).join('');
 }
 
+// Short result for board cards, so "N/S vul · Made +3" fits on one line: Made exactly / Made +3 / Down 2.
+function shortOutcome(d) {
+  const diff = d.tricks - (d.level + 6);
+  return diff > 0 ? `Made +${diff}` : diff === 0 ? 'Made exactly' : `Down ${-diff}`;
+}
+
 // Round compass for a board card: the declarer's seat shows the contract (2 Dec).
 function boardCompass(d) {
   const seats = ['N', 'E', 'S', 'W'];
-  if (d.passedOut) return `<div class="bcomp pass" role="img" aria-label="Passed out">
-    ${seats.map((x) => `<span class="bc-p ${x}" aria-hidden="true">${x}</span>`).join('')}<span class="bc-mid" aria-hidden="true">Passed<br>out</span></div>`;
+  if (d.passedOut) return `<div class="bcomp pass" role="img" aria-label="Passed out"><span class="bc-mid" aria-hidden="true">Passed<br>out</span></div>`;
   const res = madeClass(d);
   const label = `${contractText(d)} by ${seatName(d.declarer)}, ${res === 'made' ? 'made' : 'went down'}`;
   const contract = `${d.level}${d.strain === 'NT' ? 'NT' : suitHtml(d.strain)}${d.doubled || ''}`;
@@ -1394,10 +1399,10 @@ function playCard({ s, d, sc }, highlight = false) {
       <div class="pl-left">
         <p class="pl-names"><span class="tag ns">N/S</span> <span class="nm ${nm('NS')}">${esc(pairLabel(s.nsP1, s.nsP2))}</span><br><span class="tag ew">E/W</span> <span class="nm ${nm('EW')}">${esc(pairLabel(s.ewP1, s.ewP2))}</span></p>
         ${d.passedOut ? '' : `<p class="pl-res">${d.tricks} tricks · lead ${leadHtml(d)}</p>`}
-        <p class="muted">${isRubber(s) ? 'Rubber · ' : ''}${esc(sc.vulText)}${d.passedOut ? '' : ' · ' + outcomeHtml(d, sc)}</p>
       </div>
       ${boardCompass(d)}
     </div>
+    <p class="muted pl-vul">${isRubber(s) ? 'Rubber · ' : ''}${esc(sc.vul ? vulShort(sc.vul) : sc.vulText)}${d.passedOut ? '' : ` · <span class="oc ${madeClass(d)}">${shortOutcome(d)}</span>`}</p>
     <div class="scores">${scorePair(sc.nsScore)}</div></div>`;
 }
 

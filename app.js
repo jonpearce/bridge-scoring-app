@@ -1372,12 +1372,32 @@ function othersOnBoard(board, mySessionId) {
   return `<p class="muted">${plays.length} other table${plays.length > 1 ? 's' : ''}</p>` + plays.map((p) => playCard(p)).join('');
 }
 
+// Round compass for a board card: the declarer's seat shows the contract (2 Dec).
+function boardCompass(d) {
+  const seats = ['N', 'E', 'S', 'W'];
+  if (d.passedOut) return `<div class="bcomp pass" role="img" aria-label="Passed out">
+    ${seats.map((x) => `<span class="bc-p ${x}" aria-hidden="true">${x}</span>`).join('')}<span class="bc-mid" aria-hidden="true">Passed<br>out</span></div>`;
+  const res = madeClass(d);
+  const label = `${contractText(d)} by ${seatName(d.declarer)}, ${res === 'made' ? 'made' : 'went down'}`;
+  const contract = `${d.level}${d.strain === 'NT' ? 'NT' : suitHtml(d.strain)}${d.doubled || ''}`;
+  return `<div class="bcomp ${res}" role="img" aria-label="${esc(label)}">
+    ${seats.map((x) => `<span class="bc-p ${x} ${x === d.declarer ? 'bc-decl' : ''}" aria-hidden="true">${x === d.declarer ? contract : x}</span>`).join('')}</div>`;
+}
+
 function playCard({ s, d, sc }, highlight = false) {
+  // Only the declaring pair's names are coloured: green if made, red if down.
+  const declSide = d.passedOut ? null : sideOf(d.declarer);
+  const nm = (side) => (side === declSide ? madeClass(d) : '');
   return `<div class="play res-${madeClass(d) || 'pass'} ${highlight ? 'mine' : ''}">
     ${highlight ? '<span class="pill">Your table</span>' : ''}
-    <p class="pl-names"><span class="tag ns">N/S</span> ${esc(pairLabel(s.nsP1, s.nsP2))}<br><span class="tag ew">E/W</span> ${esc(pairLabel(s.ewP1, s.ewP2))}</p>
-    <p class="pl-res">${contractHtml(d)}${d.passedOut ? '' : ` by ${seatName(d.declarer)} · ${d.tricks} tricks · lead ${leadHtml(d)}`}</p>
-    <p class="muted">${isRubber(s) ? 'Rubber · ' : ''}${esc(sc.vulText)}${d.passedOut ? '' : ' · ' + outcomeHtml(d, sc)}</p>
+    <div class="pl-top2">
+      <div class="pl-left">
+        <p class="pl-names"><span class="tag ns">N/S</span> <span class="nm ${nm('NS')}">${esc(pairLabel(s.nsP1, s.nsP2))}</span><br><span class="tag ew">E/W</span> <span class="nm ${nm('EW')}">${esc(pairLabel(s.ewP1, s.ewP2))}</span></p>
+        ${d.passedOut ? '' : `<p class="pl-res">${d.tricks} tricks · lead ${leadHtml(d)}</p>`}
+        <p class="muted">${isRubber(s) ? 'Rubber · ' : ''}${esc(sc.vulText)}${d.passedOut ? '' : ' · ' + outcomeHtml(d, sc)}</p>
+      </div>
+      ${boardCompass(d)}
+    </div>
     <div class="scores">${scorePair(sc.nsScore)}</div></div>`;
 }
 

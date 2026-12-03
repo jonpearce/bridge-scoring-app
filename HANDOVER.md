@@ -135,7 +135,7 @@ Everything the organiser does is on Day summary after entering the organiser cod
 
 | Task | How |
 | --- | --- |
-| Start a playing day | Day summary → **Start a new session** |
+| Start a playing day | Happens automatically at 6:00 am Melbourne time every day (see below). Can also be done any time with Day summary → **Start a new session** |
 | Switch to rubber bridge | Scoring switch → "Use Rubber" → confirm. Affects new tables only |
 | Allow vulnerability changes | Turn the lock off; change it on the table screen's board tiles; turn it back on |
 | Correct a finished table's board | Open the table → dashed gold **Organiser: correct a board ›** (players don't see it) |
@@ -145,6 +145,8 @@ Everything the organiser does is on Day summary after entering the organiser cod
 | See what happened | **Activity log…** — newest first, this session; tick to include every screen change |
 
 **Activity log** (`chi_log`, kept 120 days) is the record to use: Vercel's own logs keep only 1 hour on the Hobby plan. It records logins (never the code typed), wrong codes, tables set up, boards saved and corrected, every refusal and error, and every organiser action. Each phone has a random id (first 4 characters shown) and the pair names it last played as.
+
+**Automatic 6 am session (from 4 Dec 2026).** A pg_cron job in Supabase (`bridge-6am-new-session`) runs `public.chi_auto_new_session()` at 19:00 and 20:00 UTC. The function acts only when it is 6 am in Melbourne, so it follows daylight saving. It does what the Start a new session button does: it adds a new `chi_events` row (phones follow the newest), removes earlier sessions that have no tables, and logs `auto_newSession` (who "6 am timer") in the activity log. It always starts a new session, even if an empty one was started the evening before. Migration `20261203_auto_new_session.sql`; to stop it, run `20261203_auto_new_session_ROLLBACK.sql`. Check it ran: `select * from cron.job_run_details order by start_time desc limit 5;`
 
 ## Making changes and rolling back
 

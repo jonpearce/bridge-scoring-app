@@ -749,3 +749,8 @@ table.mini td:nth-child(2) { padding-right: 10px; }
 .nm.made { color: #1b7a3d; }
 .nm.down { color: #b3261e; }
 .bcomp.pass .bc-mid { inset: 8px; font-size: 1.05rem; }
+
+/* Copyright line (added 19 Dec 2026): small footer under every screen */
+.copyright { text-align: center; font-size: .78rem; font-weight: 500; color: var(--muted); padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+.copyright a { color: inherit; text-decoration: underline; }
+body.splash .copyright { color: #cfe0d6; }

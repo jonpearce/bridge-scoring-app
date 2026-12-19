@@ -750,7 +750,16 @@ table.mini td:nth-child(2) { padding-right: 10px; }
 .nm.down { color: #b3261e; }
 .bcomp.pass .bc-mid { inset: 8px; font-size: 1.05rem; }
 
-/* Copyright line (added 19 Dec 2026): small footer under every screen */
-.copyright { text-align: center; font-size: .78rem; font-weight: 500; color: var(--muted); padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+/* Copyright line (added 19 Dec 2026): small footer under every screen.
+   Body is a column so the footer sits at the bottom of short pages, just above the green bar. */
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+#app { flex: 1 0 auto; }
+.screen { padding-bottom: 12px; }
+.screen:has(.savebar) { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+.copyright { flex: none; text-align: center; font-size: .78rem; font-weight: 500; color: var(--muted);
+  padding: 8px 16px calc(78px + env(safe-area-inset-bottom)); }
 .copyright a { color: inherit; text-decoration: underline; }
-body.splash .copyright { color: #cfe0d6; }
+body.splash .copyright { color: #cfe0d6; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+body.splash .login { min-height: calc(100dvh - 60px); }
+/* If a phone leaves a gap under the green bar, fill it green so the bar reaches the very bottom */
+.tabs::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 300px; background: var(--green); }

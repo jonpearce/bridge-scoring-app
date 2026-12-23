@@ -20,8 +20,9 @@ function cleanSeats(p) {
   return out;
 }
 function cleanHand(h, seats) {
-  if (h?.passedOut) return { seats, passedOut: true };
-  return { seats, passedOut: false, level: Number(h?.level), strain: h?.strain, doubled: h?.doubled || '', declarer: h?.declarer, tricks: Number(h?.tricks) };
+  const dealer = SEAT_ORDER.includes(h?.dealer) ? { dealer: h.dealer } : {};
+  if (h?.passedOut) return { seats, ...dealer, passedOut: true };
+  return { seats, ...dealer, passedOut: false, level: Number(h?.level), strain: h?.strain, doubled: h?.doubled || '', declarer: h?.declarer, tricks: Number(h?.tricks) };
 }
 const find = async (id) => (UUID.test(id || '') ? (await db(`chi_rubber_games?id=eq.${id}&select=*`))[0] : null);
 

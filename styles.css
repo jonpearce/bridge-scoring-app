@@ -765,6 +765,9 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .tabs::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 300px; background: var(--green); }
 
 /* ---------- casual rubber bridge (Dec 2026) ---------- */
+.mode-btn { box-shadow: 0 4px 0 rgba(0,0,0,.28); border-radius: 16px; }
+.mode-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.28); }
+.mode-btn + .mode-btn { margin-top: 10px; }
 .mode-btn { display: block; text-align: left; line-height: 1.3; padding: 14px 16px; white-space: normal; }
 .mode-btn strong { display: block; font-size: 1.35rem; }
 .mode-btn span { display: block; font-weight: 600; }
@@ -779,3 +782,19 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .padfull .rpad { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; align-items: start; }
 .padfull .sp-sheet + .sp-sheet { margin-top: 0; padding-top: 0; border-top: 0; }
 .rhands { max-height: 50vh; overflow: auto; }
+
+/* compact rubber playing screen, so the score pad shows underneath */
+#rg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#rg > * { margin: 0; }
+#rg .keys { padding: 8px 10px; gap: 5px; }
+#rg .key { min-height: 44px; }
+#rg .key.rdecl { min-height: 42px; font-size: 1.05rem; padding: 4px; }
+#rg .key.round { height: 50px; min-height: 50px; }
+#rg .tricks { grid-template-columns: 54px 1fr 54px; }
+#rg .tval strong { font-size: 1.9rem; }
+.ractions { display: flex; gap: 8px; }
+.ractions .btn { flex: 1; min-height: 52px; }
+.ractions .btn.go { flex: 2; }
+.dlink { font: inherit; font-weight: 800; color: var(--ns); text-decoration: underline; padding: 6px 2px; }
+.rbetween { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
+.rgame-row summary { font-weight: 700; line-height: 1.35; }

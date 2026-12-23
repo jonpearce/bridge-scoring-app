@@ -30,3 +30,9 @@ test('a passed-in hand moves the deal on and scores nothing', () => {
 test('a rubber cannot mix two partnerships', () => {
   assert.throws(() => scoreRubberGame([threeNT(first), threeNT(swapped)]));
 });
+
+test('a corrected dealer carries on round the table from there', () => {
+  const sc = scoreRubberGame([{ seats: first, passedOut: true }, { seats: first, passedOut: true, dealer: 'W' }]);
+  assert.equal(sc.hands[1].dealer, 'W');
+  assert.equal(sc.nextDealer, 'N');
+});

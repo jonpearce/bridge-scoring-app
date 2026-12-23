@@ -218,7 +218,7 @@ function shell(tab, inner) {
   const t = (id, label, icon) => `<a href="#/${id}" class="tab ${tab === id ? 'on' : ''}" ${tab === id ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${icon}</span>${label}</a>`;
   return `<main class="screen">${inner}</main>
   <nav class="tabs" aria-label="Main">
-    ${t('play', 'Play', '♠')}${t(rubberPhone() ? 'rreview' : 'others', 'Other results', '♦').replace('class="tab ', tab === 'others' ? 'class="tab on ' : 'class="tab ')}${rubberPhone() && !state.admin ? '' : t('day', 'Day summary', '♣')}
+    ${t('play', 'Play', '♠')}${t(rubberPhone() ? 'rreview' : 'others', rubberPhone() ? 'Past games' : 'Other results', '♦').replace('class="tab ', tab === 'others' ? 'class="tab on ' : 'class="tab ')}${rubberPhone() && !state.admin ? '' : t('day', 'Day summary', '♣')}
   </nav>`;
 }
 const errorBlock = (msg) => msg === DB_SLEEP_MSG ? sleepBlock() : `<div class="card error"><p>${esc(msg)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`;
@@ -323,9 +323,9 @@ function renderPlay() {
   $app.innerHTML = shell('play', `
     <header class="top"><h1>Play</h1>${sessionPicker()}</header>
     ${back}
-    <section class="card stack"><h2>Start a game</h2>
-      <button type="button" class="btn big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge</strong><span>Play 4 boards, then swap boards with other tables. Scores are compared.</span></button>
-      <button type="button" class="btn big block mode-btn" data-mode="rubber"><strong>Rubber bridge</strong><span>Shuffle and deal every hand. Same four people, scored just between you.</span></button>
+    <section class="card stack"><h2>Start a game: tap one</h2>
+      <button type="button" class="btn primary big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge ›</strong><span>Play 4 boards, then swap boards with other tables. Scores are compared.</span></button>
+      <button type="button" class="btn primary big block mode-btn" data-mode="rubber"><strong>Rubber bridge ›</strong><span>Shuffle and deal every hand. Same four people, scored just between you.</span></button>
       ${store.get('rgame') && rubberPhone() ? `<a class="btn go big block" href="#/rubber/${store.get('rgame')}">Back to your rubber game ›</a>` : ''}</section>
     ${joinCard}
     ${restartButton()}

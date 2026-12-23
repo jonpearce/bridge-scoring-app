@@ -23,9 +23,14 @@ export function rubberScreens(app) {
   const sheetBid = (bid) => esc(bid).replace(/^(\d)(♣|♦|♥|♠|NT)/, (m, l, s) => `${l} ${'♣♦♥♠'.includes(s) ? `<span class="sp-suit">${s}</span>` : s}`);
   const num = (x) => `<span class="sp-n">${x.pts}${x.tag ? `<small>${esc(x.tag)}</small>` : `<small class="sp-bid">${sheetBid(x.bid)}</small>`}</span>`;
   const col = (list) => `<div class="sp-col">${list.map(num).join('')}</div>`;
+  // Newest rubber on top. Between rubbers, an empty sheet shows who is now partnering whom.
   function pad(game, sc) {
-    if (!sc.rubbers.length) return '<section class="score-paper"><p class="sp-cap">Nothing scored yet</p></section>';
-    return `<section class="score-paper rpad" aria-label="Rubber score pad">${sc.rubbers.map((r) => `<div class="sp-sheet">
+    const list = sc.rubbers.slice();
+    if (!list.length || (sc.betweenRubbers && !game.finished)) {
+      const p = game.players;
+      list.push({ no: list.length + 1, pairs: { NS: [p.N, p.S], EW: [p.E, p.W] }, above: { NS: [], EW: [] }, games: [], ended: false });
+    }
+    return `<section class="score-paper rpad" aria-label="Rubber score pad">${list.reverse().map((r) => `<div class="sp-sheet">
       <div class="sp-head rhead"><span>${pair(r.pairs.NS)}</span><span>${pair(r.pairs.EW)}</span></div>
       <div class="sp-above">${col(r.above.NS)}${col(r.above.EW)}</div>
       <div class="sp-below">${r.games.filter((g) => g.NS.length || g.EW.length || g.done).map((g) => `<div class="sp-game ${g.done ? 'done' : ''}">${col(g.NS)}${col(g.EW)}</div>`).join('')}</div>
@@ -59,12 +64,13 @@ export function rubberScreens(app) {
     const mineNames = store.get('prefs', {}).names || [];
     let games = [];
     try { games = (await listGames()).filter((g) => !g.finished); } catch (e) { $app.innerHTML = shell('play', errorBlock(e.message)); return; }
-    const box = (n, label, val) => `<input name="${n}" class="input" list="rnames" placeholder="${label}" aria-label="${label}" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words">`;
+    const box = (n, label, val) => `<label class="lbl" for="${n}">${label}</label><input id="${n}" name="${n}" class="input" list="rnames" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words">`;
     $app.innerHTML = shell('play', `
       <header class="top"><a href="#/play" class="back">‹ Back</a><h1>Rubber bridge</h1></header>
       <form id="rf" class="stack" autocomplete="off">
-        <section class="card stack"><span class="lbl">Your pair</span>${box('us1', 'Player 1', mineNames[0])}${box('us2', 'Player 2', mineNames[1])}
-          <span class="lbl">Opponents</span>${box('them1', 'Player 1')}${box('them2', 'Player 2')}
+        <section class="card stack">
+          <p class="note"><strong>Enter the names in order around the table</strong>, clockwise, starting with whoever deals first. The app then knows who deals, and opens the bidding, each hand. Partners sit opposite (1st with 3rd, 2nd with 4th).</p>
+          ${box('p1', '1st: deals first', mineNames[0])}${box('p2', '2nd: on the dealer’s left')}${box('p3', '3rd: partner of 1st', mineNames[1])}${box('p4', '4th: partner of 2nd')}
           <datalist id="rnames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></section>
         <p class="err" id="rerr" role="alert"></p>
         <button class="btn go big block" type="submit">Start playing</button>
@@ -76,7 +82,7 @@ export function rubberScreens(app) {
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
       try {
         const { game } = await api('rubber', { method: 'POST', body: { eventId: state.data.event.id, clientToken: token,
-          players: { N: f.us1.value, S: f.us2.value, E: f.them1.value, W: f.them2.value } } });
+          players: { N: f.p1.value, E: f.p2.value, S: f.p3.value, W: f.p4.value } } });
         store.set('prefs', { names: [game.players.N, game.players.S] });
         remember(game.id);
         go(`#/rubber/${game.id}`);
@@ -102,14 +108,15 @@ export function rubberScreens(app) {
     const seats = index == null ? game.players : game.hands[index].seats;
     const vul = index == null ? sc.state.vul : sc.hands[index].vul;
     const handNo = index == null ? game.hands.length + 1 : index + 1;
-    const dealer = seats[index == null ? sc.nextDealer : sc.hands[index].dealer];
+    const dealerSeat = entry.dealer || (index == null ? sc.nextDealer : sc.hands[index].dealer);
+    const dealer = seats[dealerSeat];
     const vulText = vul.ns && vul.ew ? 'both pairs vulnerable' : vul.ns || vul.ew ? `${[seats[vul.ns ? 'N' : 'E'], seats[vul.ns ? 'S' : 'W']].map(esc).join(' & ')} vulnerable` : 'nobody vulnerable';
     const btn = (attr, val, label, on, cls = '') => `<button type="button" class="key ${cls} ${on ? 'on' : ''}" data-${attr}="${val}" aria-pressed="${on}">${label}</button>`;
     const need = e.level ? e.level + 6 : null, tricks = need == null ? null : need + e.diff;
     const res = need == null ? 'Choose the contract first' : e.diff === 0 ? 'Made exactly' : e.diff > 0 ? `Made +${e.diff}` : `Down ${-e.diff}`;
     const ready = e.passedOut || (e.level && e.strain && e.declarer);
     const keypad = game.finished ? '' : `
-      <p class="bline"><span class="bnum">Hand ${handNo}</span> <span class="muted">${esc(dealer)} deals · ${vulText}</span></p>
+      <p class="bline"><span class="bnum">Hand ${handNo}</span> <span class="muted"><button type="button" class="link dlink" data-act="dealer" aria-label="Change the dealer">${esc(dealer)}</button> deals · ${vulText}</span></p>
       ${index == null ? '' : '<p class="note">Correcting an earlier hand. <button class="link" data-act="cancel">Cancel</button></p>'}
       ${e.passedOut ? '<section class="card center"><p class="passed">Passed in</p><button class="btn" data-act="unpass">Undo, it was played</button></section>' : `
       <section class="card keys"><h2 class="kh">Contract</h2>
@@ -122,13 +129,12 @@ export function rubberScreens(app) {
         <button type="button" class="key round" data-trick="-1" aria-label="One trick fewer" ${need == null || tricks <= 0 ? 'disabled' : ''}>−</button>
         <div class="tval"><strong>${tricks ?? '—'}</strong><span>${res}</span></div>
         <button type="button" class="key round" data-trick="1" aria-label="One trick more" ${need == null || tricks >= 13 ? 'disabled' : ''}>+</button></div></section>
-      <button type="button" class="btn ghost block" data-act="pass">Passed in (no bids)</button>`}
-      <button type="button" class="btn go big block" data-act="save" ${ready ? '' : 'disabled'}>${index == null ? 'Save hand' : 'Save correction'}</button>`;
+      `}
+      <div class="ractions">${e.passedOut ? '' : '<button type="button" class="btn ghost" data-act="pass">Passed in</button>'}
+      <button type="button" class="btn go" data-act="save" ${ready ? '' : 'disabled'}>${index == null ? 'Save hand' : 'Save correction'}</button></div>`;
     const between = sc.betweenRubbers && game.hands.length && !game.finished;
     $app.innerHTML = shell('play', `<div id="rg">
-      <header class="top"><a href="#/play" class="back">‹ Play</a><h1>Rubber bridge</h1>
-        <p><span class="tag ns">${pair([game.players.N, game.players.S])}</span> v <span class="tag ew">${pair([game.players.E, game.players.W])}</span></p></header>
-      ${between ? `<section class="card stack"><h2>Rubber finished</h2><p>Carry on with the same partners, or swap:</p><button class="btn block" data-act="partners">Change partners</button></section>` : ''}
+      ${between ? '<section class="card rbetween"><strong>Rubber finished.</strong> <button type="button" class="btn" data-act="partners">Change partners</button></section>' : ''}
       ${game.finished ? '<p class="note">This game is finished. <button class="link" data-act="reopen">Reopen it</button></p>' : ''}
       ${keypad}
       ${pad(game, sc)}
@@ -160,9 +166,10 @@ export function rubberScreens(app) {
       else if (d.act === 'pass') e.passedOut = true;
       else if (d.act === 'unpass') e.passedOut = false;
       else if (d.act === 'cancel') entry = null;
+      else if (d.act === 'dealer') return dealerSheet(seats, (seat) => { entry.dealer = seat; closeSheet(); draw(game); });
       else if (d.act === 'save') {
         b.disabled = true;
-        const hand = { ...e, tricks: e.level ? e.level + 6 + e.diff : null };
+        const hand = { ...e, dealer: dealerSeat, tricks: e.level ? e.level + 6 + e.diff : null };
         return send(index == null ? { action: 'add', hand } : { action: 'edit', index, hand });
       } else if (d.act === 'reopen') return send({ action: 'reopen' });
       else if (d.act === 'full') return fullPad(game, sc);
@@ -176,11 +183,16 @@ export function rubberScreens(app) {
     };
   }
 
+  function dealerSheet(seats, choose) {
+    sheet(`<h2>Who is dealing this hand?</h2><p class="muted">The deal carries on round the table from them.</p>${['N', 'E', 'S', 'W'].map((s) => `<button class="btn big block" data-seat="${s}">${esc(seats[s])}</button>`).join('')}`,
+      (root) => root.querySelectorAll('[data-seat]').forEach((b) => (b.onclick = () => choose(b.dataset.seat))));
+  }
+
   function partnerSheet(game, send) {
     const p = game.players;
     // The three ways four people can pair up. Each player keeps a seat opposite their partner.
     const options = [{ N: p.N, S: p.E, E: p.S, W: p.W }, { N: p.N, S: p.W, E: p.E, W: p.S }];
-    sheet(`<h2>Choose the new partners</h2>${options.map((o, i) => `<button class="btn big block" data-opt="${i}">${pair([o.N, o.S])}<br>v ${pair([o.E, o.W])}</button>`).join('')}`,
+    sheet(`<h2>Choose the new partners</h2><p class="muted">Then swap chairs so partners sit opposite.</p>${options.map((o, i) => `<button class="btn big block" data-opt="${i}">${pair([o.N, o.S])}<br>v ${pair([o.E, o.W])}</button>`).join('')}`,
       (root) => root.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => send({ action: 'partners', players: options[b.dataset.opt] }))));
   }
 
@@ -197,17 +209,19 @@ export function rubberScreens(app) {
     });
   }
 
-  // ---------- review: this phone's games in the chosen session ----------
+  // ---------- past games: this phone's games in the chosen session ----------
   async function renderReview() {
     let games = [];
     try { games = (await listGames()).filter(isMine); } catch (e) { $app.innerHTML = shell('others', errorBlock(e.message)); return; }
+    const at = (g) => new Date(g.createdAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
     $app.innerHTML = shell('others', `
-      <header class="top"><a href="#/play" class="back">‹ Play</a><h1>Rubber games</h1>${sessionPicker()}</header>
-      ${games.length ? games.slice().reverse().map((g, i) => {
+      <header class="top"><h1>Past games</h1>${sessionPicker()}</header>
+      ${games.length ? `<p class="muted">Tap a game to see its score pad.</p>${games.slice().reverse().map((g) => {
         const sc = scoreRubberGame(g.hands, g.finished);
-        return `<section class="card"><h2>Game ${games.length - i}</h2><p class="muted">${g.hands.length} hand${g.hands.length === 1 ? '' : 's'} · ${g.finished ? 'finished' : 'in play'}</p>
-          <a class="btn block" href="#/rubber/${g.id}">Open this game ›</a></section>${pad(g, sc)}${totals(sc)}`;
-      }).join('') : '<div class="card"><p class="muted">No rubber games for your players in this session yet.</p></div>'}
+        return `<details class="input explain rgame-row" id="rg-${g.id}">
+          <summary>${at(g)} · ${pair([g.players.N, g.players.S])} v ${pair([g.players.E, g.players.W])} · ${g.hands.length} hand${g.hands.length === 1 ? '' : 's'} · ${g.finished ? 'finished' : 'in play'}</summary>
+          <div class="stack">${pad(g, sc)}${totals(sc)}<a class="btn block" href="#/rubber/${g.id}">${g.finished ? 'Open this game ›' : 'Carry on playing ›'}</a></div></details>`;
+      }).join('')}` : '<div class="card"><p class="muted">No rubber games for your players in this session yet.</p></div>'}
       <a class="btn ghost block" href="#/others">Duplicate board results ›</a>
       ${logoutButton()}`);
     loadFont(); wireSessionPicker(); wireLogout();

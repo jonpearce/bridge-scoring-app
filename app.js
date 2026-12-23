@@ -315,18 +315,18 @@ function renderPlay() {
     : '';
   const joinCard = games.length
     ? `<section class="card"><h2>…or join a table already started</h2><p class="muted small">If the other pair has already set up your table, tap it here.</p><div class="stack">${list}</div></section>`
-    : '<section class="card"><p class="muted">No tables have started yet in this session.</p></section>';
+    : '<section class="card"><p class="muted">No tables yet in this session.</p></section>';
   const back = myTable ? `<section class="card your-table"><h2>Your table</h2>
       <p><span class="tag ns">N/S</span> ${esc(pairLabel(myTable.nsP1, myTable.nsP2))}<br><span class="tag ew">E/W</span> ${esc(pairLabel(myTable.ewP1, myTable.ewP2))}</p>
       <p class="muted small">Boards ${myTable.startBoard}–${myTable.startBoard + 3} · ${myTable.deals.length} of 4 entered</p>
       <a class="btn go big block" href="#/s/${myTable.id}">Back to your table ›</a></section>` : '';
   $app.innerHTML = shell('play', `
-    <header class="top"><h1>Play</h1>${sessionPicker()}</header>
+    <header class="top"><h1>Play</h1>${sessionPicker(false)}</header>
     ${back}
     <section class="card stack"><h2>Start a game</h2>
-      <button type="button" class="btn primary big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge ›</strong><span>Play 4 boards, then swap boards with other tables. Scores are compared.</span></button>
+      <button type="button" class="btn primary big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge ›</strong><span>Play 4 boards, swap boards with other tables, compare scores.</span></button>
       <button type="button" class="btn block mode-btn mode-alt" data-mode="rubber"><strong>Rubber bridge instead ›</strong><span>Now and then: shuffle every hand, same four people, scored just between you.</span></button>
-      ${store.get('rgame') && rubberPhone() ? `<a class="btn go big block" href="#/rubber/${store.get('rgame')}">Back to your rubber game ›</a>` : ''}</section>
+      ${store.get('rgame') && rubberPhone() ? `<a class="btn go big block mode-back" href="#/rubber/${store.get('rgame')}">Back to your rubber game ›</a>` : ''}</section>
     ${joinCard}
     ${restartButton()}
     ${logoutButton()}`);
@@ -1429,10 +1429,10 @@ function fmtStart(e) {
   const time = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   return `${day}, ${time}`;
 }
-function sessionPicker() {
+function sessionPicker(labelled = true) {
   const d = state.data;
-  return `<label class="lbl small" for="sessPick">Session (date and start time)</label>
-    <select id="sessPick" class="input">${d.events.map((e) => `<option value="${e.id}" ${e.id === d.event.id ? 'selected' : ''}>${esc(fmtStart(e))}${e.id === d.latestId ? ' – newest' : ''}</option>`).join('')}</select>`;
+  return `${labelled ? '<label class="lbl small" for="sessPick">Session (date and start time)</label>' : ''}
+    <select id="sessPick" class="input" aria-label="Session">${d.events.map((e) => `<option value="${e.id}" ${e.id === d.event.id ? 'selected' : ''}>${esc(fmtStart(e))}${e.id === d.latestId ? ' – newest' : ''}</option>`).join('')}</select>`;
 }
 function wireSessionPicker() {
   const el = document.getElementById('sessPick');

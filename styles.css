@@ -817,3 +817,4 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .mode-btn + .mode-btn.mode-alt { margin-top: 18px; padding: 10px 14px; background: #fff; color: #123c2c; border: 2px solid #123c2c; box-shadow: 0 2px 0 rgba(0,0,0,.2); }
 .mode-btn.mode-alt strong { font-size: 1.1rem; }
 .mode-btn.mode-alt span { font-size: 1rem; font-weight: 500; }
+.mode-btn.mode-alt ~ .mode-back { margin-top: 14px; }

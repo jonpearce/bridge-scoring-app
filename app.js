@@ -323,9 +323,9 @@ function renderPlay() {
   $app.innerHTML = shell('play', `
     <header class="top"><h1>Play</h1>${sessionPicker()}</header>
     ${back}
-    <section class="card stack"><h2>Start a game: tap one</h2>
+    <section class="card stack"><h2>Start a game</h2>
       <button type="button" class="btn primary big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge ›</strong><span>Play 4 boards, then swap boards with other tables. Scores are compared.</span></button>
-      <button type="button" class="btn primary big block mode-btn" data-mode="rubber"><strong>Rubber bridge ›</strong><span>Shuffle and deal every hand. Same four people, scored just between you.</span></button>
+      <button type="button" class="btn block mode-btn mode-alt" data-mode="rubber"><strong>Rubber bridge instead ›</strong><span>Now and then: shuffle every hand, same four people, scored just between you.</span></button>
       ${store.get('rgame') && rubberPhone() ? `<a class="btn go big block" href="#/rubber/${store.get('rgame')}">Back to your rubber game ›</a>` : ''}</section>
     ${joinCard}
     ${restartButton()}

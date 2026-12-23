@@ -273,7 +273,6 @@ export function rubberScreens(app) {
           <summary>${at(g)} · ${pair([g.players.N, g.players.S])} v ${pair([g.players.E, g.players.W])} · ${g.hands.length} hand${g.hands.length === 1 ? '' : 's'} · ${g.finished ? 'finished' : 'in play'}</summary>
           <div class="stack">${pad(g, sc)}${totals(sc)}<a class="btn block" href="#/rubber/${g.id}">${g.finished ? 'Open this game ›' : 'Carry on playing ›'}</a></div></details>`;
       }).join('')}` : '<div class="card"><p class="muted">No rubber games for your players in this session yet.</p></div>'}
-      <a class="btn ghost block" href="#/others">Duplicate board results ›</a>
       ${logoutButton()}`);
     loadFont(); wireSessionPicker(); wireLogout();
   }

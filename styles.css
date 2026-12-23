@@ -798,3 +798,17 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .dlink { font: inherit; font-weight: 800; color: var(--ns); text-decoration: underline; padding: 6px 2px; }
 .rbetween { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
 .rgame-row summary { font-weight: 700; line-height: 1.35; }
+
+/* rubber headings: coloured band above each rubber */
+.rpad .sp-cap.rcap { margin: 0 0 8px; padding: 6px 8px; border-radius: 8px; background: #123c2c; color: #fff; font-weight: 700; }
+.rpad .sp-cap.rcap.live { background: #8a4b00; }
+/* drag names into order */
+.drow { position: relative; }
+.dline { display: flex; align-items: center; gap: 8px; }
+.dline .input { flex: 1; min-width: 0; }
+.drag { flex: none; width: 52px; min-height: 52px; font-size: 1.5rem; border: 2px solid #123c2c; border-radius: 12px; background: #fff; color: #123c2c; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.drow.dragging { z-index: 2; opacity: .9; }
+.drow.dropat { outline: 3px dashed #8a4b00; outline-offset: 3px; border-radius: 12px; }
+.dplace { flex: none; width: 2.6em; font-weight: 800; }
+.dname { font-size: 1.3rem; font-weight: 700; overflow-wrap: anywhere; }
+.dpairs { font-weight: 700; margin: 10px 0; }

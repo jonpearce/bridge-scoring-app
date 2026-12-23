@@ -19,6 +19,40 @@ export function rubberScreens(app) {
   const listGames = async () => (await api(`rubber?event=${state.data.event.id}`)).games;
   const getGame = async (id) => (await api(`rubber?id=${encodeURIComponent(id)}`)).game;
 
+  // ---------- drag names into order ----------
+  // Works by touch or mouse. The places stay put; the names move between them.
+  const HANDLE = (i) => `<button type="button" class="drag" data-drag="${i}" aria-label="Drag to move this name">&#9776;</button>`;
+  function dragOrder(root, read, write) {
+    const rows = [...root.querySelectorAll('[data-row]')];
+    rows.forEach((row, from) => {
+      const h = row.querySelector('[data-drag]');
+      h.onpointerdown = (ev) => {
+        ev.preventDefault();
+        h.setPointerCapture(ev.pointerId);
+        let to = from;
+        const startY = ev.clientY;
+        row.classList.add('dragging');
+        h.onpointermove = (m) => {
+          row.style.transform = `translateY(${m.clientY - startY}px)`;
+          to = rows.findIndex((r, i) => i !== from && m.clientY >= r.getBoundingClientRect().top && m.clientY <= r.getBoundingClientRect().bottom);
+          if (to < 0) to = from;
+          rows.forEach((r, i) => r.classList.toggle('dropat', i === to && to !== from));
+        };
+        const end = (move) => {
+          h.onpointermove = h.onpointerup = h.onpointercancel = null;
+          row.style.transform = '';
+          rows.forEach((r) => r.classList.remove('dragging', 'dropat'));
+          if (!move || to === from) return;
+          const list = read();
+          list.splice(to, 0, ...list.splice(from, 1));
+          write(list);
+        };
+        h.onpointerup = () => end(true);
+        h.onpointercancel = () => end(false);
+      };
+    });
+  }
+
   // ---------- score pad ----------
   const sheetBid = (bid) => esc(bid).replace(/^(\d)(♣|♦|♥|♠|NT)/, (m, l, s) => `${l} ${'♣♦♥♠'.includes(s) ? `<span class="sp-suit">${s}</span>` : s}`);
   const num = (x) => `<span class="sp-n">${x.pts}${x.tag ? `<small>${esc(x.tag)}</small>` : `<small class="sp-bid">${sheetBid(x.bid)}</small>`}</span>`;
@@ -31,12 +65,12 @@ export function rubberScreens(app) {
       list.push({ no: list.length + 1, pairs: { NS: [p.N, p.S], EW: [p.E, p.W] }, above: { NS: [], EW: [] }, games: [], ended: false });
     }
     return `<section class="score-paper rpad" aria-label="Rubber score pad">${list.reverse().map((r) => `<div class="sp-sheet">
+      <p class="sp-cap rcap ${r.ended ? '' : 'live'}">Rubber ${r.no}${r.winner ? ` — ${pair(r.pairs[r.winner])} won ${r.score}` : r.ended ? ' — unfinished' : ' — in play'}</p>
       <div class="sp-head rhead"><span>${pair(r.pairs.NS)}</span><span>${pair(r.pairs.EW)}</span></div>
       <div class="sp-above">${col(r.above.NS)}${col(r.above.EW)}</div>
       <div class="sp-below">${r.games.filter((g) => g.NS.length || g.EW.length || g.done).map((g) => `<div class="sp-game ${g.done ? 'done' : ''}">${col(g.NS)}${col(g.EW)}</div>`).join('')}</div>
       ${r.ended ? `<div class="sp-total"><span>${r.total.NS}</span><span>${r.total.EW}</span></div>` : ''}
       <div class="sp-tail" aria-hidden="true"><span></span><span></span></div>
-      <p class="sp-cap">Rubber ${r.no}${r.winner ? ` — to ${pair(r.pairs[r.winner])} ${r.score}` : r.ended ? ' — unfinished' : ' — in play'}</p>
     </div>`).join('')}</section>`;
   }
   function totals(sc) {
@@ -64,12 +98,12 @@ export function rubberScreens(app) {
     const mineNames = store.get('prefs', {}).names || [];
     let games = [];
     try { games = (await listGames()).filter((g) => !g.finished); } catch (e) { $app.innerHTML = shell('play', errorBlock(e.message)); return; }
-    const box = (n, label, val) => `<label class="lbl" for="${n}">${label}</label><input id="${n}" name="${n}" class="input" list="rnames" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words">`;
+    const box = (n, label, val) => `<div class="drow" data-row><label class="lbl" for="${n}">${label}</label><div class="dline">${HANDLE(n)}<input id="${n}" name="${n}" class="input" list="rnames" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words"></div></div>`;
     $app.innerHTML = shell('play', `
       <header class="top"><a href="#/play" class="back">‹ Back</a><h1>Rubber bridge</h1></header>
       <form id="rf" class="stack" autocomplete="off">
         <section class="card stack">
-          <p class="note"><strong>Enter the names in order around the table</strong>, clockwise, starting with whoever deals first. The app then knows who deals, and opens the bidding, each hand. Partners sit opposite (1st with 3rd, 2nd with 4th).</p>
+          <p class="note"><strong>Enter the names in order around the table</strong>, clockwise, starting with whoever deals first. The app then knows who deals, and opens the bidding, each hand. Partners sit opposite (1st with 3rd, 2nd with 4th). In the wrong order? Drag a name by its &#9776; handle.</p>
           ${box('p1', '1st: deals first', mineNames[0])}${box('p2', '2nd: on the dealer’s left')}${box('p3', '3rd: partner of 1st', mineNames[1])}${box('p4', '4th: partner of 2nd')}
           <datalist id="rnames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></section>
         <p class="err" id="rerr" role="alert"></p>
@@ -77,6 +111,8 @@ export function rubberScreens(app) {
       </form>
       ${games.length ? `<section class="card"><h2>…or join a game already started</h2><div class="stack">${games.map((g) => `<button class="row-btn" data-rjoin="${g.id}"><span class="rb-names"><span>${pair([g.players.N, g.players.S])}</span><span>v ${pair([g.players.E, g.players.W])}</span></span><span class="pill">${g.hands.length} hand${g.hands.length === 1 ? '' : 's'}</span></button>`).join('')}</div></section>` : ''}`);
     const f = document.getElementById('rf'), token = uuid();
+    const inputs = [f.p1, f.p2, f.p3, f.p4];
+    dragOrder(f, () => inputs.map((i) => i.value), (list) => inputs.forEach((i, k) => (i.value = list[k])));
     f.onsubmit = async (ev) => {
       ev.preventDefault();
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
@@ -132,9 +168,9 @@ export function rubberScreens(app) {
       `}
       <div class="ractions">${e.passedOut ? '' : '<button type="button" class="btn ghost" data-act="pass">Passed in</button>'}
       <button type="button" class="btn go" data-act="save" ${ready ? '' : 'disabled'}>${index == null ? 'Save hand' : 'Save correction'}</button></div>`;
-    const between = sc.betweenRubbers && game.hands.length && !game.finished;
+    const between = sc.betweenRubbers && !game.finished;
     $app.innerHTML = shell('play', `<div id="rg">
-      ${between ? '<section class="card rbetween"><strong>Rubber finished.</strong> <button type="button" class="btn" data-act="partners">Change partners</button></section>' : ''}
+      ${between ? `<section class="card rbetween">${game.hands.length ? '<strong>Rubber finished.</strong>' : '<strong>Check the seating.</strong>'} <button type="button" class="btn" data-act="partners">${game.hands.length ? 'Change partners' : 'Change order'}</button></section>` : ''}
       ${game.finished ? '<p class="note">This game is finished. <button class="link" data-act="reopen">Reopen it</button></p>' : ''}
       ${keypad}
       ${pad(game, sc)}
@@ -149,7 +185,7 @@ export function rubberScreens(app) {
       try {
         const out = await api('rubber', { method: 'PATCH', body: { id: game.id, version: game.version, ...body } });
         entry = null; closeSheet();
-        const y = window.scrollY; draw(out.game); window.scrollTo(0, y);
+        const y = window.scrollY; draw(out.game); entry.game = out.game; window.scrollTo(0, y);
       } catch (err) {
         closeSheet(); toast(err.message, 'error');
         if (err.body?.game) draw(err.body.game);
@@ -173,7 +209,12 @@ export function rubberScreens(app) {
         return send(index == null ? { action: 'add', hand } : { action: 'edit', index, hand });
       } else if (d.act === 'reopen') return send({ action: 'reopen' });
       else if (d.act === 'full') return fullPad(game, sc);
-      else if (d.act === 'partners') return partnerSheet(game, send);
+      else if (d.act === 'partners') return partnerSheet(game, seats[dealerSeat], async (players) => {
+        await send({ action: 'partners', players });
+        // The same person still deals next, wherever they now sit.
+        const seat = ['N', 'E', 'S', 'W'].find((k) => players[k] === seats[dealerSeat]);
+        if (entry && seat) { entry.dealer = seat; const g = entry.game; if (g) draw(g); }
+      });
       else if (d.act === 'hands') return handsSheet(game, sc, send);
       else if (d.act === 'finish') {
         return sheet(`<h2>Finish for today?</h2><p>A rubber still in play scores +300 for a game up and +100 for a part-score.</p>
@@ -188,12 +229,22 @@ export function rubberScreens(app) {
       (root) => root.querySelectorAll('[data-seat]').forEach((b) => (b.onclick = () => choose(b.dataset.seat))));
   }
 
-  function partnerSheet(game, send) {
-    const p = game.players;
-    // The three ways four people can pair up. Each player keeps a seat opposite their partner.
-    const options = [{ N: p.N, S: p.E, E: p.S, W: p.W }, { N: p.N, S: p.W, E: p.E, W: p.S }];
-    sheet(`<h2>Choose the new partners</h2><p class="muted">Then swap chairs so partners sit opposite.</p>${options.map((o, i) => `<button class="btn big block" data-opt="${i}">${pair([o.N, o.S])}<br>v ${pair([o.E, o.W])}</button>`).join('')}`,
-      (root) => root.querySelectorAll('[data-opt]').forEach((b) => (b.onclick = () => send({ action: 'partners', players: options[b.dataset.opt] }))));
+  function partnerSheet(game, dealer, save) {
+    let order = ['N', 'E', 'S', 'W'].map((k) => game.players[k]);
+    const places = ['1st', '2nd', '3rd', '4th'];
+    const partners = () => `Partners: ${pair([order[0], order[2]])} v ${pair([order[1], order[3]])}`;
+    sheet(`<h2>Drag the names into order</h2><p class="muted">Clockwise round the table. 1st partners 3rd, 2nd partners 4th. Then swap chairs to match. ${esc(dealer)} still deals next.</p>
+      <div class="stack" id="dlist">${order.map((n, i) => `<div class="drow dline" data-row>${HANDLE(i)}<span class="dplace">${places[i]}</span><span class="dname">${esc(n)}</span></div>`).join('')}</div>
+      <p class="dpairs" id="dpairs" aria-live="polite">${partners()}</p>
+      <button type="button" class="btn go big block" id="dsave">Save this order</button>`, (root) => {
+      const names = () => root.querySelectorAll('.dname');
+      dragOrder(root, () => order.slice(), (list) => {
+        order = list;
+        names().forEach((el, i) => (el.textContent = order[i]));
+        root.querySelector('#dpairs').innerHTML = partners();
+      });
+      root.querySelector('#dsave').onclick = () => save({ N: order[0], E: order[1], S: order[2], W: order[3] });
+    });
   }
 
   function handsSheet(game, sc, send) {

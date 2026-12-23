@@ -6,7 +6,7 @@
 
 ## At a glance
 
-Flinders Bridge is a phone web app that scores Chicago (four-board) bridge for a social group of 3–5 tables. It has been live since 13 Oct 2026; the last code change was on 4 Nov 2026.
+Flinders Bridge is a phone web app that scores Chicago (four-board) bridge for a social group of 3–5 tables. It has been live since 13 Oct 2026. From 24 Dec 2026 it also scores casual rubber bridge (see below).
 
 | Item | Detail |
 | --- | --- |
@@ -47,7 +47,8 @@ Phone screens (`index.html`, `app.js`) → Vercel server functions (`api/`) → 
 | `index.html`, `app.js` | All screens (`DB_SLEEP_MSG`, `sleepBlock`, `splashHtml`, `setSplash` live here) |
 | `styles.css` | Look and feel (`.btn.go` green buttons, `.card.sleep`, `body.splash`) |
 | `lib/chicago.js` | Contract scoring and Chicago rules; `VUL_ORDER_FROM` (vulnerability cut-over time), `setStartFor` (sets of four boards) |
-| `lib/rubber.js` | Rubber bridge scoring |
+| `lib/rubber.js` | Rubber bridge scoring (`scoreRubberGame` = casual rubber; `scoreRubberTable` = old 4-board rubber tables) |
+| `rubber-ui.js`, `api/rubber.js` | Casual rubber screens and server |
 | `api/_lib.js` | Shared server code: code checks, `DB_DOWN_MESSAGE`, `logEvent` (activity log, gives up after 1.5 s) |
 | `api/login.js`, `api/sessions.js`, `api/deal.js`, `api/admin.js` | Log-in, tables/sessions, saving boards, organiser actions |
 | `api/log.js` | Receives activity-log batches from phones |
@@ -64,6 +65,7 @@ Phone screens (`index.html`, `app.js`) → Vercel server functions (`api/`) → 
 | `chi_settings` | Organiser switches: `vul_locked`, `scoring_mode` | 1 |
 | `chi_added_names`, `chi_hidden_names`, `chi_name_fixes` | Player name list and spelling fixes | 0 / 0 / 1 |
 | `chi_log` | Activity log, kept 120 days | 288 |
+| `chi_rubber_games` | Casual rubber games; every hand in `hands`, with who sat where (added 23 Dec) | 0 |
 
 The old matchpoint app's tables (`sessions`, `boards`, `results`, `day_controllers`) have been removed (`20261013_remove_old_app.sql`).
 
@@ -99,7 +101,14 @@ Tables set up before 4 Nov 2:05 pm keep the 21 Oct order for unplayed boards. Th
 
 **Vulnerability lock** — organiser switch on Day summary, locked by default (`vul_locked` in `chi_settings`; no row = locked). Locked means nobody can change vulnerability; the server enforces it. Unlocked, it can be changed only on the board tiles of the table screen.
 
-**Rubber bridge option** (from 28 Oct) — organiser switch "Scoring: Chicago / Rubber bridge" (`scoring_mode`; no row = Chicago). It applies only to tables set up after switching; each table's choice is fixed in `chi_sessions.scoring`.
+**Casual rubber bridge** (from 24 Dec) — players choose it on the Play screen ("Rubber bridge instead"); Duplicate is the main button. No boards: the same four shuffle every hand and are scored only among themselves.
+
+- Four names are entered clockwise, first dealer first; drag the ☰ handle to reorder. Tap the dealer's name to correct the deal.
+- Open-ended: any number of rubbers. Partners can change between rubbers, and each person has a running total. **Finish for today** scores an unfinished rubber. No honours, no opening lead.
+- The Past games tab shows only this phone's players' games. Day summary is hidden from rubber phones (organisers still see it) and rubber never enters the rankings.
+- "Clear all tables" also clears that session's rubber games. "Fix spelling" does not change names inside them.
+
+**Old 4-board rubber option** (28 Oct – 24 Dec) — the organiser switch has been removed. Tables scored that way (`chi_sessions.scoring` = 'rubber') still display with these rules:
 
 - Trick points below the line add up across boards; 100 = game, then part-scores are wiped.
 - A side with a game is vulnerable automatically. First to 2 games wins +700 (2–0) or +500 (2–1); a new rubber then starts with nobody vulnerable.
@@ -114,7 +123,7 @@ A pair sets up a table, plays four boards entering each result, then moves on to
 **A typical round**
 
 1. Log in with the player code (dark green splash screen). The screen stays awake while the app is open (Android Chrome; iPhone iOS 16.4+).
-2. Play tab → set up a table: four names (suggested from past names) and board numbers. Numbers come in sets of four (1–4, 5–8…); typing 7 gives Boards 5–8.
+2. Play tab → **Duplicate bridge** → set up a table: four names (suggested from past names) and board numbers. Numbers come in sets of four (1–4, 5–8…); typing 7 gives Boards 5–8.
 3. **Start playing** (green) goes straight to Board 1. Enter Contract, Declarer, Opening lead, Tricks → **Save result**.
 4. After Save the screen stays put and shows "At other tables" for that board, then **Next: Board N ›**.
 5. After four boards: **Play the next 4 boards ›** → set up the next round (numbers +4, names filled in) or join a table already started.
@@ -131,12 +140,12 @@ A pair sets up a table, plays four boards entering each result, then moves on to
 
 ## Organiser tasks
 
-Everything the organiser does is on Day summary after entering the organiser code. The panel holds: Start a new session · Scoring (Chicago / Rubber) · Vulnerability lock · Edit names… · Activity log… · Tables in this session (Delete each) · Clear all tables · Leave organiser mode.
+Everything the organiser does is on Day summary after entering the organiser code. The panel holds: Start a new session · Vulnerability lock · Edit names… · Activity log… · Tables in this session (Delete each) · Clear all tables · Leave organiser mode.
 
 | Task | How |
 | --- | --- |
 | Start a playing day | Happens automatically at 6:00 am Melbourne time every day (see below). Can also be done any time with Day summary → **Start a new session** |
-| Switch to rubber bridge | Scoring switch → "Use Rubber" → confirm. Affects new tables only |
+| Play rubber bridge | No organiser action: players choose it on the Play screen |
 | Allow vulnerability changes | Turn the lock off; change it on the table screen's board tiles; turn it back on |
 | Correct a finished table's board | Open the table → dashed gold **Organiser: correct a board ›** (players don't see it) |
 | Fix a misspelt name everywhere | Edit names… → **Fix spelling**. If the right spelling exists, the two scores merge permanently. Refused if both spellings sat at one table |
@@ -146,7 +155,7 @@ Everything the organiser does is on Day summary after entering the organiser cod
 
 **Activity log** (`chi_log`, kept 120 days) is the record to use: Vercel's own logs keep only 1 hour on the Hobby plan. It records logins (never the code typed), wrong codes, tables set up, boards saved and corrected, every refusal and error, and every organiser action. Each phone has a random id (first 4 characters shown) and the pair names it last played as.
 
-**Automatic 6 am session (from 4 Dec 2026).** A pg_cron job in Supabase (`bridge-6am-new-session`) runs `public.chi_auto_new_session()` at 19:00 and 20:00 UTC. The function acts only when it is 6 am in Melbourne, so it follows daylight saving. It does what the Start a new session button does: it adds a new `chi_events` row (phones follow the newest), removes earlier sessions that have no tables, and logs `auto_newSession` (who "6 am timer") in the activity log. It always starts a new session, even if an empty one was started the evening before. Migration `20261203_auto_new_session.sql`; to stop it, run `20261203_auto_new_session_ROLLBACK.sql`. Check it ran: `select * from cron.job_run_details order by start_time desc limit 5;`
+**Automatic 6 am session (from 4 Dec 2026).** A pg_cron job in Supabase (`bridge-6am-new-session`) runs `public.chi_auto_new_session()` at 19:00 and 20:00 UTC. The function acts only when it is 6 am in Melbourne, so it follows daylight saving. It does what the Start a new session button does: it adds a new `chi_events` row (phones follow the newest), removes earlier sessions that have no tables and no rubber games, and logs `auto_newSession` (who "6 am timer") in the activity log. It always starts a new session, even if an empty one was started the evening before. Migration `20261203_auto_new_session.sql`; to stop it, run `20261203_auto_new_session_ROLLBACK.sql`. Check it ran: `select * from cron.job_run_details order by start_time desc limit 5;`
 
 ## Making changes and rolling back
 
@@ -169,7 +178,9 @@ Changes go live by pushing to `main` on GitHub; a bad release is undone in Verce
 
 | Commit | Date | Change |
 | --- | --- | --- |
-| 235bbca | 4 Nov | Screen stays awake (current) |
+| (newest on `main`) | 24 Dec | Casual rubber bridge (current) |
+| 231bfe7 | before 24 Dec | Last version without casual rubber |
+| 235bbca | 4 Nov | Screen stays awake |
 | 9f44ac1 | 4 Nov | Played-board ticks |
 | 85ebf3e | 4 Nov | Two phones on one board |
 | e3d95ab | 4 Nov | Save again / Cancel on conflicts |
@@ -183,7 +194,7 @@ Changes go live by pushing to `main` on GitHub; a bad release is undone in Verce
 | 093ec48 | 28 Oct | Rubber bridge option |
 | cc80312 | 21 Oct | Vul order + lock, fix spelling |
 
-**Cautions:** rolling back before 093ec48 makes rubber tables show Chicago scores until you roll forward. Rolling back before e59a9ee loses the activity log and duplicate checks, and before cc80312 brings back the old vulnerability rule for new boards.
+**Cautions:** rolling back to 231bfe7 hides casual rubber games (they stay in the database). Rolling back before 093ec48 makes rubber tables show Chicago scores until you roll forward. Rolling back before e59a9ee loses the activity log and duplicate checks, and before cc80312 brings back the old vulnerability rule for new boards.
 
 ## Home-screen app (PWA)
 

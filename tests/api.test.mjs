@@ -9,10 +9,10 @@ process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.ADMIN_CODE = 'Boss';
 
 // ---------- fake PostgREST ----------
-const T = { chi_events: [], chi_sessions: [], chi_deals: [], chi_hidden_names: [], chi_added_names: [], chi_settings: [], chi_name_fixes: [], chi_log: [] };
+const T = { chi_events: [], chi_sessions: [], chi_deals: [], chi_hidden_names: [], chi_added_names: [], chi_settings: [], chi_name_fixes: [], chi_log: [], chi_rubber_games: [] };
 let clock = Date.parse('2026-10-12T10:00:00Z');
 const now = () => new Date((clock += 1000)).toISOString();
-const UNIQUE = { chi_events: ['play_date', 'name'], chi_sessions: ['client_token'], chi_deals: ['session_id', 'deal_no'], chi_hidden_names: ['name_key'], chi_added_names: ['name_key'], chi_settings: ['key'], chi_name_fixes: ['from_key'], chi_log: ['__never'] };
+const UNIQUE = { chi_events: ['play_date', 'name'], chi_sessions: ['client_token'], chi_deals: ['session_id', 'deal_no'], chi_hidden_names: ['name_key'], chi_added_names: ['name_key'], chi_settings: ['key'], chi_name_fixes: ['from_key'], chi_log: ['__never'], chi_rubber_games: ['client_token'] };
 
 function parse(url) {
   const u = new URL(url);
@@ -447,8 +447,10 @@ test('rubber: new tables only; vulnerability and scores come from games won', as
   assert.ok(after.sessions.filter((s) => chicagoIds.includes(s.id)).every((s) => s.scoring === 'chicago'));   // old tables unchanged
 
   const t = await call(sessions, 'POST', { ...newTable, eventId: after.event.id, nsP1: 'Rob', nsP2: 'Sue', ewP1: 'Tim', ewP2: 'Val', clientToken: crypto.randomUUID() });
-  assert.equal(t.body.session.scoring, 'rubber');
   const rid = t.body.session.id;
+  // Organiser switch retired (Dec 2026): older 4-board rubber tables are still scored as before.
+  assert.equal(t.body.session.scoring, 'chicago');
+  T.chi_sessions.find((x) => x.id === rid).scoring = 'rubber';
   // Board 1: 2♠ by N, 9 tricks → 60 below + 30 above = 90, no part-score bonus. Phone's vul ignored.
   let r = await call(deal, 'PUT', { sessionId: rid, dealNo: 1, level: 2, strain: 'S', declarer: 'N', tricks: 9, vulNs: true, vulEw: true });
   assert.equal(r.body.deal.nsScore, 90);

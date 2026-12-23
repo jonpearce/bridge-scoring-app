@@ -218,11 +218,12 @@ export async function createEvent() {
  * are on), as is `keepId` if given. Returns the ids removed.
  */
 export async function pruneEmptyEvents(keepId = null) {
-  const [events, used] = await Promise.all([
+  const [events, used, rubber] = await Promise.all([
     db(`chi_events?select=id,created_at&order=created_at.desc`),
     db('chi_sessions?select=event_id'),
+    db('chi_rubber_games?select=event_id'),
   ]);
-  const busy = new Set(used.map((r) => r.event_id));
+  const busy = new Set([...used, ...rubber].map((r) => r.event_id));
   const newest = [...events].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.id;
   const gone = events.filter((e) => !busy.has(e.id) && e.id !== newest && e.id !== keepId).map((e) => e.id);
   for (const id of gone) await db(`chi_events?id=eq.${id}`, { method: 'DELETE' });

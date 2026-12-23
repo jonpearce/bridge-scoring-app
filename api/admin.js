@@ -48,6 +48,7 @@ export default handler({
       if (!ev) throw new HttpError(404, 'That session could not be found.');
       // Boards go with their tables (ON DELETE CASCADE). The session itself stays, now empty.
       const gone = await db(`chi_sessions?event_id=eq.${ev.id}&select=id`, { method: 'DELETE', prefer: 'return=representation' });
+      await db(`chi_rubber_games?event_id=eq.${ev.id}`, { method: 'DELETE' });
       const removed = await pruneEmptyEvents();
       return send(res, 200, { deletedGames: gone.length, sessionRemoved: removed.includes(ev.id) });
     }

@@ -68,10 +68,6 @@ export default handler({
       throw new HttpError(409, `${same.ns_p1} & ${same.ns_p2} v ${same.ew_p1} & ${same.ew_p2} on Boards ${same.start_board}–${same.start_board + 3} has already been set up (${done} of 4 boards entered).`,
         { existingId: same.id, logDetail: { existingId: same.id } });
     }
-    // How this table is scored is fixed now, from the organiser's switch.
-    // Only written when Rubber, so Chicago tables are created exactly as before.
-    const { scoringMode } = await getSettings();
-    if (scoringMode === 'rubber') row.scoring = 'rubber';
     const made = await db('chi_sessions?on_conflict=client_token&select=' + SELECT, {
       method: 'POST',
       body: { ...row, event_id: ev.id, client_token: token },

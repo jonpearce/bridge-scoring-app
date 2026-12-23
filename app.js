@@ -14,6 +14,7 @@ import {
   LEAD_RANKS, SUITS,
 } from './lib/chicago.js';
 import { scoreRubberTable, rubberTotals } from './lib/rubber.js';
+import { rubberScreens } from './rubber-ui.js';
 
 // ---------- rubber bridge tables (organiser switch, 28 Oct 2026) ----------
 // A table's scoring is fixed when it is set up. Chicago tables never use anything here.
@@ -27,7 +28,8 @@ const scoredAt = (s, d) => (isRubber(s) ? rubberTable(s).deals[d.dealNo] : score
 const dayTotalsFn = (sessions) => (sessions.some(isRubber)
   ? (s) => (isRubber(s) ? rubberTotals(rubberTable(s)) : sessionTotals(s.deals.map((d) => scoreDeal(d, s.firstDealer))))
   : null);
-const scoringMode = () => (state.data?.settings?.scoringMode === 'rubber' ? 'rubber' : 'chicago');
+// Which kind of bridge this phone last chose: decides which results and tabs it shows.
+const rubberPhone = () => store.get('mode') === 'rubber';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,6 +155,9 @@ function toast(msg, kind = 'ok') {
   toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'sleep' ? 10000 : kind === 'error' ? 5000 : 2600);
 }
 
+const rubber = rubberScreens({ $app, esc, shell: (...a) => shell(...a), errorBlock: (m) => errorBlock(m), api, go: (h) => go(h), toast, store, uuid, sheet: (...a) => sheet(...a), closeSheet: () => closeSheet(), get state() { return state; },
+  sessionPicker: () => sessionPicker(), wireSessionPicker: () => wireSessionPicker(), logoutButton: () => logoutButton(), wireLogout: () => wireLogout() });
+
 // ---------- routing ----------
 const go = (hash) => { if (location.hash !== hash) location.hash = hash; else render(); };
 window.addEventListener('hashchange', (e) => {
@@ -186,7 +191,8 @@ async function render() {
     try { await loadDay(); } catch (e) { setSplash(false); if (e.status !== 401) $app.innerHTML = shell('play', errorBlock(e.message)); return; }
   }
   setSplash(false);
-  const screens = { home: renderHome, play: renderPlay, new: renderNew, edit: renderNew, s: renderGame, deal: renderEntry, others: renderOthers, board: renderBoard, day: renderDay, pair: renderPair };
+  const screens = { home: renderHome, play: renderPlay, new: renderNew, edit: renderNew, s: renderGame, deal: renderEntry, others: renderOthers, board: renderBoard, day: renderDay, pair: renderPair,
+    rnew: rubber.renderNew, rubber: rubber.renderGame, rreview: rubber.renderReview };
   await (screens[r.name] || renderPlay)(r);
   restoreOpenDetails();
   window.scrollTo(0, 0);
@@ -212,7 +218,7 @@ function shell(tab, inner) {
   const t = (id, label, icon) => `<a href="#/${id}" class="tab ${tab === id ? 'on' : ''}" ${tab === id ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${icon}</span>${label}</a>`;
   return `<main class="screen">${inner}</main>
   <nav class="tabs" aria-label="Main">
-    ${t('play', 'Play', '♠')}${t('others', 'Other results', '♦')}${t('day', 'Day summary', '♣')}
+    ${t('play', 'Play', '♠')}${t(rubberPhone() ? 'rreview' : 'others', 'Other results', '♦').replace('class="tab ', tab === 'others' ? 'class="tab on ' : 'class="tab ')}${rubberPhone() && !state.admin ? '' : t('day', 'Day summary', '♣')}
   </nav>`;
 }
 const errorBlock = (msg) => msg === DB_SLEEP_MSG ? sleepBlock() : `<div class="card error"><p>${esc(msg)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`;
@@ -317,15 +323,23 @@ function renderPlay() {
   $app.innerHTML = shell('play', `
     <header class="top"><h1>Play</h1>${sessionPicker()}</header>
     ${back}
-    <a class="btn ${myTable ? '' : 'primary'} big block" href="#/new">Set up a new round…</a>
+    <section class="card stack"><h2>Start a game</h2>
+      <button type="button" class="btn big block mode-btn" data-mode="duplicate"><strong>Duplicate bridge</strong><span>Play 4 boards, then swap boards with other tables. Scores are compared.</span></button>
+      <button type="button" class="btn big block mode-btn" data-mode="rubber"><strong>Rubber bridge</strong><span>Shuffle and deal every hand. Same four people, scored just between you.</span></button>
+      ${store.get('rgame') && rubberPhone() ? `<a class="btn go big block" href="#/rubber/${store.get('rgame')}">Back to your rubber game ›</a>` : ''}</section>
     ${joinCard}
     ${restartButton()}
     ${logoutButton()}`);
   wireSessionPicker(); wireLogout();
+  $app.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    store.set('mode', b.dataset.mode);
+    go(b.dataset.mode === 'rubber' ? '#/rnew' : '#/new');
+  }));
   $app.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => chooseSide(b.dataset.join)));
 }
 
 function chooseSide(sessionId) {
+  store.set('mode', 'duplicate');
   const s = sessionById(sessionId);
   const join = (side) => {
     logEvent('joined_table', { sessionId, side });
@@ -395,7 +409,6 @@ function renderNew(r) {
 
   $app.innerHTML = shell('play', `
     <header class="top"><a href="${editing ? `#/s/${editing.id}` : '#/play'}" class="back">‹ Back</a><h1>${editing ? 'Change names' : 'Set up a new round'}</h1></header>
-    ${!editing && scoringMode() === 'rubber' ? '<p class="scoring-tag">This table will use rubber bridge scoring</p>' : ''}
     <form id="newForm" class="stack" autocomplete="off">
       <section class="card stack">
         <span class="lbl">Your pair is sitting</span>
@@ -1574,11 +1587,6 @@ function organiserPanel(data) {
     <p class="muted">Only phones logged in with the organiser code see this.</p>
     <button class="btn primary big block" id="newSession">Start a new session</button>
     <p class="muted small">Showing the session started ${esc(fmtStart(data.event))}${data.event.id === data.latestId ? ' (the newest)' : ''}</p>
-    <div class="org-row scoring-switch"><span><strong>Scoring: ${scoringMode() === 'rubber' ? 'Rubber bridge' : 'Chicago'}</strong><br>
-      <span class="muted small">${scoringMode() === 'rubber'
-        ? 'New tables use rubber scoring: 100 below the line makes a game, vulnerable after winning a game, rubber bonus 700/500.'
-        : 'New tables use Chicago scoring (each board on its own, set vulnerability).'} Tables already set up keep their own scoring.</span></span>
-      <button class="btn small-btn ${scoringMode() === 'rubber' ? 'primary' : 'ghost'}" id="scoringBtn">${scoringMode() === 'rubber' ? 'Use Chicago' : 'Use Rubber'}</button></div>
     <div class="org-row vul-switch"><span><strong>Vulnerability ${vulLocked() ? 'locked 🔒' : 'unlocked'}</strong><br>
       <span class="muted small">${vulLocked() ? 'Each board uses the vulnerability printed on it. Players can’t change it.' : 'Players can change the vulnerability on any board.'}</span></span>
       <button class="btn small-btn ${vulLocked() ? 'ghost' : 'primary'}" id="vulLockBtn">${vulLocked() ? 'Unlock' : 'Lock'}</button></div>
@@ -1812,28 +1820,6 @@ function wireOrganiser(data) {
     } catch (e) { toast(e.message, 'error'); rerenderKeepScroll(); }
   };
   document.getElementById('activityLog').onclick = () => showActivityLog();
-  document.getElementById('scoringBtn').onclick = () => {
-    const to = scoringMode() === 'rubber' ? 'chicago' : 'rubber';
-    sheet(`<h2>Switch to ${to === 'rubber' ? 'rubber bridge' : 'Chicago'} scoring?</h2>
-      <p>Tables set up <strong>from now on</strong> will use ${to === 'rubber' ? 'rubber bridge' : 'Chicago'} scoring.
-      Tables already set up — and every saved result — keep the scoring they started with.</p>
-      ${to === 'rubber' ? `<ul class="small"><li>Contract points go below the line; 100 makes a game. No part-score or game bonus.</li>
-        <li>A pair that has won a game is vulnerable — players can’t set it.</li>
-        <li>First to 2 games: +700 (2–0) or +500 (2–1).</li>
-        <li>After 4 boards an unfinished rubber scores +300 for a game up and +100 for a part-score.</li></ul>` : ''}
-      <button class="btn primary big block" id="scoringYes">Yes, switch</button>`, (root) => {
-      root.querySelector('#scoringYes').onclick = async (ev) => {
-        ev.currentTarget.disabled = true;
-        try {
-          await api('admin', { method: 'POST', body: { action: 'setScoringMode', mode: to } });
-          state.data.settings = { ...(state.data.settings || {}), scoringMode: to };
-          closeSheet();
-          toast(to === 'rubber' ? 'New tables will use rubber bridge scoring' : 'New tables will use Chicago scoring');
-          rerenderKeepScroll();
-        } catch (e) { closeSheet(); toast(e.message, 'error'); }
-      };
-    });
-  };
   document.getElementById('leaveOrg').onclick = async () => {
     try { await api('login', { method: 'DELETE' }); } catch { /* ignore */ }
     store.del('my'); store.del('lastSession');
@@ -1963,7 +1949,7 @@ setInterval(() => refresh(), 20000);
 async function refresh() {
   if (document.hidden || !state.data || document.getElementById('sheet')) return;
   const r = route();
-  if (r.name === 'login' || r.name === 'new' || r.name === 'edit') return;
+  if (r.name === 'login' || r.name === 'new' || r.name === 'edit' || r.name === 'rnew') return;
   try {
     const seq = state.saveSeq;
     await loadDay();

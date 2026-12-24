@@ -778,7 +778,9 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .key.rdecl.ns.on { background: var(--ns); border-color: var(--ns); color: #fff; }
 .key.rdecl.ew.on { background: var(--ew); border-color: var(--ew); color: #fff; }
 .grid.two { grid-template-columns: 1fr 1fr; }
-.padfull { position: fixed; inset: 0; z-index: 30; overflow: auto; background: var(--felt); padding: 12px; }
+.padfull { position: fixed; inset: 0; z-index: 30; overflow: auto; background: var(--felt);
+  /* clear of the iPhone clock, camera notch and home bar */
+  padding: calc(16px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .padfull .rpad { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; align-items: start; }
 .padfull .sp-sheet + .sp-sheet { margin-top: 0; padding-top: 0; border-top: 0; }
 .rhands { max-height: 50vh; overflow: auto; }

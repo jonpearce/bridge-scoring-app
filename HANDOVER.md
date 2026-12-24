@@ -182,7 +182,8 @@ Changes go live by pushing to `main` on GitHub; a bad release is undone in Verce
 
 | Commit | Date | Change |
 | --- | --- | --- |
-| (newest on `main`) | 24 Dec | Organiser view of rubber games; shared name list (current) |
+| (newest on `main`) | 24 Dec | Full-screen score pad clear of the iPhone status bar (current) |
+| a42482b | 24 Dec | Organiser view of rubber games; shared name list |
 | 03e46af | 24 Dec | Casual rubber bridge, first release |
 | 231bfe7 | before 24 Dec | Last version without casual rubber |
 | 235bbca | 4 Nov | Screen stays awake |

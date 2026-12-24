@@ -106,7 +106,10 @@ Tables set up before 4 Nov 2:05 pm keep the 21 Oct order for unplayed boards. Th
 - Four names are entered clockwise, first dealer first; drag the ☰ handle to reorder. Tap the dealer's name to correct the deal.
 - Open-ended: any number of rubbers. Partners can change between rubbers, and each person has a running total. **Finish for today** scores an unfinished rubber. No honours, no opening lead.
 - The Past games tab shows only this phone's players' games. Day summary is hidden from rubber phones (organisers still see it) and rubber never enters the rankings.
-- "Clear all tables" also clears that session's rubber games. "Fix spelling" does not change names inside them.
+- The organiser's Day summary has a separate **Rubber bridge games** section: players, hands, points per person, score pad, **Open / correct hands** (reopen a finished game first) and **Delete this game**.
+- Duplicate and rubber share one name list and spelling rules (`pastNameRows` / `knownSpellings` in `api/sessions.js`), including the "Did you mean…?" check.
+- "Clear…" also clears that session's rubber games, and "Fix spelling" changes names inside them (refused if both spellings played in one game).
+- The vulnerability lock is not shown on an organiser phone in rubber mode: rubber vulnerability comes from the scores.
 
 **Old 4-board rubber option** (28 Oct – 24 Dec) — the organiser switch has been removed. Tables scored that way (`chi_sessions.scoring` = 'rubber') still display with these rules:
 
@@ -140,12 +143,13 @@ A pair sets up a table, plays four boards entering each result, then moves on to
 
 ## Organiser tasks
 
-Everything the organiser does is on Day summary after entering the organiser code. The panel holds: Start a new session · Vulnerability lock · Edit names… · Activity log… · Tables in this session (Delete each) · Clear all tables · Leave organiser mode.
+Everything the organiser does is on Day summary after entering the organiser code. The panel holds: Start a new session · Vulnerability lock · Edit names… · Activity log… · Tables in this session (Delete each) · Clear tables and rubber games · Leave organiser mode. Rubber games are listed above the panel.
 
 | Task | How |
 | --- | --- |
 | Start a playing day | Happens automatically at 6:00 am Melbourne time every day (see below). Can also be done any time with Day summary → **Start a new session** |
 | Play rubber bridge | No organiser action: players choose it on the Play screen |
+| Correct or remove a rubber game | Day summary → Rubber bridge games → tap the game. A short copy of a deleted game goes into the activity log |
 | Allow vulnerability changes | Turn the lock off; change it on the table screen's board tiles; turn it back on |
 | Correct a finished table's board | Open the table → dashed gold **Organiser: correct a board ›** (players don't see it) |
 | Fix a misspelt name everywhere | Edit names… → **Fix spelling**. If the right spelling exists, the two scores merge permanently. Refused if both spellings sat at one table |
@@ -178,7 +182,8 @@ Changes go live by pushing to `main` on GitHub; a bad release is undone in Verce
 
 | Commit | Date | Change |
 | --- | --- | --- |
-| (newest on `main`) | 24 Dec | Casual rubber bridge (current) |
+| (newest on `main`) | 24 Dec | Organiser view of rubber games; shared name list (current) |
+| 03e46af | 24 Dec | Casual rubber bridge, first release |
 | 231bfe7 | before 24 Dec | Last version without casual rubber |
 | 235bbca | 4 Nov | Screen stays awake |
 | 9f44ac1 | 4 Nov | Played-board ticks |

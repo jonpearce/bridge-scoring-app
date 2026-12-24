@@ -155,7 +155,7 @@ function toast(msg, kind = 'ok') {
   toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'sleep' ? 10000 : kind === 'error' ? 5000 : 2600);
 }
 
-const rubber = rubberScreens({ $app, esc, shell: (...a) => shell(...a), errorBlock: (m) => errorBlock(m), api, go: (h) => go(h), toast, store, uuid, sheet: (...a) => sheet(...a), closeSheet: () => closeSheet(), get state() { return state; },
+const rubber = rubberScreens({ loadDay: () => loadDay(), nameList: () => knownNames(), nameSuggest: (...a) => nameSuggest(...a), closeKnownName: (...a) => closeKnownName(...a), logEvent: (...a) => logEvent(...a), $app, esc, shell: (...a) => shell(...a), errorBlock: (m) => errorBlock(m), api, go: (h) => go(h), toast, store, uuid, sheet: (...a) => sheet(...a), closeSheet: () => closeSheet(), get state() { return state; },
   sessionPicker: () => sessionPicker(), wireSessionPicker: () => wireSessionPicker(), logoutButton: () => logoutButton(), wireLogout: () => wireLogout() });
 
 // ---------- routing ----------
@@ -394,9 +394,7 @@ function renderNew(r) {
   // organiser clears the day, a log-out, or on a new day, start again at 1.
   const last = lastRaw && lastRaw.eventId === curEventId() && sessionById(lastRaw.sessionId) ? lastRaw : null;
   const mySide = editing ? (mine()?.side || 'NS') : (lastRaw?.side || 'NS');
-  // Every name entered on any day (from the server, less any the organiser removed), plus this phone's own pair.
-  const removed = new Set((state.data.hiddenNames || []).map((n) => n.toLowerCase()));
-  const nameList = uniqNames([...(prefs.names || []), ...(state.data.names || [])]).filter((n) => !removed.has(n.toLowerCase()));
+  const nameList = knownNames();
   const played = editing && editing.deals.length > 0;
   // Tables from 25 Nov (and new ones): dealer comes from the board number, so no choice.
   const dealerByBoard = !editing || usesBoardVul(editing.createdAt);
@@ -610,6 +608,13 @@ function uniqNames(list) {
     if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n);
   }
   return [...seen.values()];
+}
+
+// The names suggested on both set-up screens (duplicate and rubber): every name
+// entered on any day (from the server, less any the organiser removed), plus this phone's own pair.
+function knownNames() {
+  const removed = new Set((state.data.hiddenNames || []).map((n) => n.toLowerCase()));
+  return uniqNames([...(store.get('prefs', {}).names || []), ...(state.data.names || [])]).filter((n) => !removed.has(n.toLowerCase()));
 }
 
 // Name suggestions under each box. Works the same on phones and computers
@@ -1534,6 +1539,12 @@ async function renderDay() {
   const ewRows = daySummary(data.sessions, totalsFn, mpAll, 'EW');
   const rows = nsRows.length + ewRows.length ? [1] : [];
   const games = data.sessions.length;
+  // Casual rubber games are listed for the organiser only, apart from the rankings.
+  let rgames = [], rerr = '';
+  if (state.admin) {
+    try { rgames = await rubber.listGames(); } catch (e) { rerr = e.message; }
+    if (route().name !== 'day') return;   // moved on while loading
+  }
   // This phone's own pair: the side it is sitting at, else the names it last played as.
   const m = mine(), t = m && sessionById(m.sessionId);
   const my = t ? (m.side === 'NS' ? [t.nsP1, t.nsP2] : [t.ewP1, t.ewP2]) : store.get('prefs', {}).names;
@@ -1567,10 +1578,14 @@ async function renderDay() {
           <span class="muted"><strong>${x.points}</strong> points</span></span>
         <span class="rv">${x.mpPct == null ? '—' : `${x.mpPct.toFixed(1)}%`}<span class="chev" aria-hidden="true">›</span></span></a>`).join('')
         : `<div class="card"><p class="muted">No ${title} results yet.</p></div>`}`).join('')
-      : '<div class="card"><p class="muted">No results yet in this session.</p></div>'}
-    ${state.admin ? organiserPanel(data) : logoutButton()}`);
+      : `<div class="card"><p class="muted">No ${rgames.length ? 'duplicate ' : ''}results yet in this session.</p></div>`}
+    ${rerr ? `<p class="err">Rubber games couldn’t be loaded: ${esc(rerr)}</p>` : rubber.daySection(rgames)}
+    ${state.admin ? organiserPanel(data, rgames.length) : logoutButton()}`);
   wireSessionPicker(); wireLogout();
-  if (state.admin) wireOrganiser(data);
+  if (state.admin) {
+    wireOrganiser(data, rgames.length);
+    rubber.wireDay(rgames, async (msg) => { toast(msg); await loadDay(); await rerenderKeepScroll(); });
+  }
 }
 
 // Matchpoints for the Day summary and pair pages: Chicago tables only (rubber
@@ -1580,27 +1595,33 @@ function dayMatchpoints(sessions) {
 }
 
 // ---------- organiser (super-user) tools: only on phones logged in with the organiser code ----------
-function organiserPanel(data) {
+function organiserPanel(data, rubberCount) {
   const games = data.sessions;
+  const what = clearWhat(games.length, rubberCount);
   return `<section class="card organiser">
     <h2>Organiser</h2>
     <p class="muted">Only phones logged in with the organiser code see this.</p>
     <button class="btn primary big block" id="newSession">Start a new session</button>
     <p class="muted small">Showing the session started ${esc(fmtStart(data.event))}${data.event.id === data.latestId ? ' (the newest)' : ''}</p>
-    <div class="org-row vul-switch"><span><strong>Vulnerability ${vulLocked() ? 'locked 🔒' : 'unlocked'}</strong><br>
+    ${rubberPhone() ? '' : `<div class="org-row vul-switch"><span><strong>Vulnerability ${vulLocked() ? 'locked 🔒' : 'unlocked'}</strong><br>
       <span class="muted small">${vulLocked() ? 'Each board uses the vulnerability printed on it. Players can’t change it.' : 'Players can change the vulnerability on any board.'}</span></span>
-      <button class="btn small-btn ${vulLocked() ? 'ghost' : 'primary'}" id="vulLockBtn">${vulLocked() ? 'Unlock' : 'Lock'}</button></div>
+      <button class="btn small-btn ${vulLocked() ? 'ghost' : 'primary'}" id="vulLockBtn">${vulLocked() ? 'Unlock' : 'Lock'}</button></div>`}
     <button class="btn ghost block" id="manageNames">Edit names…</button>
     <button class="btn ghost block" id="activityLog">Activity log…</button>
     <h3 class="org-sub">Tables in this session</h3>
     ${games.length ? `<div class="stack">${games.map((g) => `<div class="org-row">
         <span><strong>${esc(pairLabel(g.nsP1, g.nsP2))}</strong> v <strong>${esc(pairLabel(g.ewP1, g.ewP2))}</strong><br>
         <span class="muted">Boards ${g.startBoard}–${g.startBoard + 3} · ${g.deals.length} of 4 entered</span></span>
-        <button class="btn danger small-btn" data-delgame="${g.id}">Delete</button></div>`).join('')}</div>
-      <button class="btn danger big block" id="clearDay">Clear ${games.length === 1 ? 'the 1 table' : `all ${games.length} tables`} in this session</button>`
+        <button class="btn danger small-btn" data-delgame="${g.id}">Delete</button></div>`).join('')}</div>`
       : '<p class="muted">No tables in this session.</p>'}
+    ${what ? `<button class="btn danger big block" id="clearDay">Clear ${what} in this session</button>` : ''}
     <button class="btn ghost block" id="leaveOrg">Leave organiser mode (log out)</button>
   </section>`;
+}
+
+// "2 tables and 1 rubber game" (empty when there is nothing to clear).
+function clearWhat(tables, rubberGames) {
+  return [tables && `${tables} table${tables === 1 ? '' : 's'}`, rubberGames && `${rubberGames} rubber game${rubberGames === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
 }
 
 // Organiser: remove names from (or return them to) the set-up screen's suggestions.
@@ -1691,7 +1712,7 @@ function namesSheet() {
 function fixSpellingSheet(wrong) {
   const others = (state.data.names || []).filter((n) => n.toLowerCase() !== wrong.toLowerCase());
   sheet(`<div class="sheet-head"><h2>Fix spelling</h2><button class="btn ghost" id="fixBack">Back</button></div>
-    <p>Change <strong>${esc(wrong)}</strong> to the correct spelling. This changes it at every table on every day.</p>
+    <p>Change <strong>${esc(wrong)}</strong> to the correct spelling. This changes it at every table and rubber game on every day.</p>
     <p class="muted">If the correct name is already in the list, pick it: the two sets of scores are combined into one person.</p>
     <form id="fixForm" class="stack" autocomplete="off">
       <label class="lbl" for="fixTo">Correct spelling</label>
@@ -1713,9 +1734,9 @@ function fixSpellingSheet(wrong) {
       const btn = root.querySelector('#fixGo');
       btn.disabled = true; btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Checking…';
       try {
-        const { tables } = await api('admin', { method: 'POST', body: { action: 'renameName', from: wrong, to, dryRun: true } });
+        const { tables, games } = await api('admin', { method: 'POST', body: { action: 'renameName', from: wrong, to, dryRun: true } });
         const merge = others.some((n) => n.toLowerCase() === to.toLowerCase());
-        confirmFix(wrong, to, tables, merge);
+        confirmFix(wrong, to, tables, games, merge);
       } catch (e) {
         btn.disabled = false; btn.textContent = 'Continue';
         err.textContent = e.message;
@@ -1723,10 +1744,10 @@ function fixSpellingSheet(wrong) {
     };
   });
 }
-function confirmFix(wrong, to, tables, merge) {
+function confirmFix(wrong, to, tables, games, merge) {
   sheet(`<h2>${merge ? 'Combine these names?' : 'Change this name?'}</h2>
     <p><strong>${esc(wrong)}</strong> → <strong>${esc(to)}</strong></p>
-    <p>${tables ? `This changes <strong>${tables} table${tables === 1 ? '' : 's'}</strong> (all days).` : 'No table uses this spelling yet; only the list of names changes.'}
+    <p>${tables || games ? `This changes <strong>${clearWhat(tables, games)}</strong> (all days).` : 'No table uses this spelling yet; only the list of names changes.'}
     ${merge ? ` ${esc(wrong)}’s scores will be added to ${esc(to)}’s in the results.` : ''}</p>
     <p class="muted">The board scores themselves don’t change. ${merge ? 'Once combined, the two can’t be separated again.' : 'You can fix the spelling again later if needed.'}</p>
     <button class="btn primary big block" id="fixYes">Yes, change ${esc(wrong)} to ${esc(to)}</button>`, (root) => {
@@ -1738,7 +1759,7 @@ function confirmFix(wrong, to, tables, merge) {
       try {
         const out = await api('admin', { method: 'POST', body: { action: 'renameName', from: wrong, to } });
         await loadDay();
-        toast(`${wrong} changed to ${to}${out.tables ? ` at ${out.tables} table${out.tables === 1 ? '' : 's'}` : ''}`);
+        toast(`${wrong} changed to ${to}${out.tables || out.games ? ` in ${clearWhat(out.tables, out.games)}` : ''}`);
         namesSheet();
       } catch (e) {
         toast(e.message, 'error');
@@ -1748,7 +1769,7 @@ function confirmFix(wrong, to, tables, merge) {
   });
 }
 
-function wireOrganiser(data) {
+function wireOrganiser(data, rubberCount) {
   const after = async (msg) => {
     toast(msg);
     const m = mine();
@@ -1761,7 +1782,7 @@ function wireOrganiser(data) {
     sheet(`<h2>Delete this table?</h2>
       <p><strong>${esc(pairLabel(g.nsP1, g.nsP2))}</strong> v <strong>${esc(pairLabel(g.ewP1, g.ewP2))}</strong>, boards ${g.startBoard}–${g.startBoard + 3}.</p>
       <p>Its ${g.deals.length} saved board${g.deals.length === 1 ? '' : 's'} will be removed for everyone. This can’t be undone.</p>
-      ${data.sessions.length === 1 && data.event.id !== data.latestId ? '<p class="muted">It’s the last table in this session, so the session will also be removed from the session history.</p>' : ''}
+      ${data.sessions.length === 1 && !rubberCount && data.event.id !== data.latestId ? '<p class="muted">It’s the last table in this session, so the session will also be removed from the session history.</p>' : ''}
       <button class="btn danger big block" id="yes">Yes, delete this table</button>`, (root) => {
       root.querySelector('#yes').onclick = async () => {
         closeSheet();
@@ -1776,9 +1797,9 @@ function wireOrganiser(data) {
   }));
   document.getElementById('clearDay')?.addEventListener('click', () => {
     const n = data.sessions.length, boards = data.sessions.reduce((t, g) => t + g.deals.length, 0);
-    sheet(`<h2>Clear every table in this session?</h2>
+    sheet(`<h2>Clear everything in this session?</h2>
       <p>${esc(fmtStart(data.event))}</p>
-      <p>This deletes <strong>all ${n} table${n === 1 ? '' : 's'}</strong> and <strong>${boards} saved board${boards === 1 ? '' : 's'}</strong> for everyone. This can’t be undone.</p>
+      <p>This deletes <strong>${clearWhat(n, rubberCount)}</strong>${boards ? ` (${boards} saved board${boards === 1 ? '' : 's'})` : ''} for everyone. This can’t be undone.</p>
       <p class="muted">${data.event.id === data.latestId ? 'This is the newest session, so it stays (empty) for play to carry on in.' : 'The empty session will then be removed from the session history.'}</p>
       <button class="btn danger big block" id="yes">Yes, clear everything</button>`, (root) => {
       root.querySelector('#yes').onclick = async () => {
@@ -1786,7 +1807,7 @@ function wireOrganiser(data) {
         try {
           const out = await api('admin', { method: 'POST', body: { action: 'clearSession', eventId: data.event.id } });
           if (out.sessionRemoved) store.del('event');
-          await after(`Cleared ${out.deletedGames} table${out.deletedGames === 1 ? '' : 's'}${out.sessionRemoved ? ' · the session was removed from the history' : ''}`);
+          await after(`Cleared ${clearWhat(out.deletedGames, out.deletedRubber) || 'the session'}${out.sessionRemoved ? ' · the session was removed from the history' : ''}`);
         }
         catch (e) { toast(e.message, 'error'); }
       };
@@ -1809,7 +1830,8 @@ function wireOrganiser(data) {
     });
   };
   document.getElementById('manageNames').onclick = () => namesSheet();
-  document.getElementById('vulLockBtn').onclick = async (ev) => {
+  const vulBtn = document.getElementById('vulLockBtn');   // not shown on a rubber phone
+  if (vulBtn) vulBtn.onclick = async (ev) => {
     const btn = ev.currentTarget, locked = !vulLocked();
     btn.disabled = true; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${locked ? 'Locking…' : 'Unlocking…'}`;
     try {
@@ -1872,6 +1894,9 @@ const LOG_WORDS = {
   changed_other_phone_result: 'Chose Save my change (over the other phone’s result)', other_phone_changed_board_seen: 'Saw the other phone change this board',
   edit_older_than_saved: 'Opened an unsaved edit older than the saved board', same_result_other_phone: 'Same result as the other phone (no conflict)',
   saved_on_other_phone_shown: 'Told “Saved on another phone”', saved_again_over_other_phone: 'Chose Save again (over the other phone)',
+  rubber_game_started: 'Started a rubber game', rubber_add: 'Rubber: saved a hand', rubber_edit: 'Rubber: corrected a hand',
+  rubber_removeLast: 'Rubber: removed the last hand', rubber_partners: 'Rubber: changed partners', rubber_finish: 'Rubber: finished', rubber_reopen: 'Rubber: reopened',
+  organiser_deleteRubber: 'Organiser: deleted a rubber game',
   kept_other_phone_result: 'Chose Cancel (kept the other phone’s result)', name_entered_twice: 'Name entered twice (stopped on the phone)', joined_instead_of_duplicate: 'Joined the table already set up', left_table: 'Left the table', stale_board_numbers_fixed: 'Board numbers caught up',
 };
 const screenName = (h) => {
@@ -1879,7 +1904,8 @@ const screenName = (h) => {
   const t = a && sessionById(a);
   const tbl = t ? ` (${pairLabel(t.nsP1, t.nsP2)} v ${pairLabel(t.ewP1, t.ewP2)})` : '';
   return ({ play: 'Play start screen', home: 'app start', new: 'Set up a new round', edit: `Change names${tbl}`, s: `Table${tbl}`,
-    deal: `Scoring deal ${b}${tbl}`, others: 'Other results', board: `Board ${a} results`, day: 'Day summary', pair: 'Pair page', login: 'Login' })[n] || h;
+    deal: `Scoring deal ${b}${tbl}`, others: 'Other results', board: `Board ${a} results`, day: 'Day summary', pair: 'Pair page', login: 'Login',
+    rnew: 'Set up a rubber game', rubber: 'Rubber game', rreview: 'Past games' })[n] || h;
 };
 function logLine(x) {
   const d = x.detail || {};
@@ -1894,6 +1920,11 @@ function logLine(x) {
   if (d.nsScore != null) bits.push(d.nsScore > 0 ? `N/S +${d.nsScore}` : d.nsScore < 0 ? `E/W +${-d.nsScore}` : 'no score');
   if (d.start_board) bits.push(`first board ${d.start_board}`);
   for (const k of ['ns_p1', 'ns_p2', 'ew_p1', 'ew_p2', 'first_dealer']) if (d[k]) bits.push(d[k]);
+  if (x.kind.startsWith('rubber_')) {
+    if (d.players) bits.push(d.players);
+    if (d.hands != null) bits.push(`${d.hands} hand${d.hands === 1 ? '' : 's'}`);
+  }
+  if (d.deletedRubber) bits.push(`${d.deletedRubber.players}, ${d.deletedRubber.hands.length} hands (copy kept)`);
   if (d.message) bits.push(d.message);
   if (d.call) bits.push(d.call);
   if (d.side || d.now) bits.push(d.side || d.now);

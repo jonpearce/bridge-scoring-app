@@ -583,3 +583,39 @@ test('each board remembers which phone saved it', async () => {
   assert.equal(c.status, 409);
   assert.equal(c.body.current.level, 4);
 });
+
+test('rubber games: shared name list, organiser fix spelling and delete', async () => {
+  const rubber = await import('../api/rubber.js');
+  cookie = '';
+  await call(login, 'POST', { code: 'Boss' });
+  const ev = (await call(admin, 'POST', { action: 'newSession' })).body.event.id;
+  const made = await call(rubber, 'POST', { eventId: ev, players: { N: 'Rubb One', E: 'Rubb Two', S: 'Rubb Three', W: 'Rubb Four' }, clientToken: crypto.randomUUID() });
+  assert.equal(made.status, 201);
+  const id = made.body.game.id;
+  await call(rubber, 'PATCH', { id, version: 1, action: 'add', hand: { level: 3, strain: 'NT', doubled: '', declarer: 'N', tricks: 9 } });
+  // Names typed only in rubber are suggested, and their spelling is reused.
+  assert.ok((await call(sessions, 'GET', undefined, `?event=${ev}`)).body.names.includes('Rubb Two'));
+  const again = await call(rubber, 'POST', { eventId: ev, players: { N: 'rubb one', E: 'P2', S: 'P3', W: 'P4' } });
+  assert.equal(again.body.game.players.N, 'Rubb One');
+
+  const clash = await call(admin, 'POST', { action: 'renameName', from: 'Rubb One', to: 'Rubb Two', dryRun: true });
+  assert.equal(clash.status, 409);
+  assert.equal((await call(admin, 'POST', { action: 'renameName', from: 'Rubb Two', to: 'Rubb Too', dryRun: true })).body.games, 1);
+  assert.equal((await call(admin, 'POST', { action: 'renameName', from: 'Rubb Two', to: 'Rubb Too' })).status, 200);
+  const g = (await call(rubber, 'GET', undefined, `?id=${id}`)).body.game;
+  assert.equal(g.players.E, 'Rubb Too');
+  assert.equal(g.hands[0].seats.E, 'Rubb Too');
+
+  // Only the organiser can delete; a copy goes in the log.
+  cookie = '';
+  await call(login, 'POST', { code: 'golf' });
+  assert.equal((await call(admin, 'POST', { action: 'deleteRubber', id })).status, 403);
+  cookie = '';
+  await call(login, 'POST', { code: 'Boss' });
+  assert.equal((await call(admin, 'POST', { action: 'deleteRubber', id })).status, 200);
+  assert.equal((await call(rubber, 'GET', undefined, `?id=${id}`)).status, 404);
+  const logged = T.chi_log.find((x) => x.kind === 'organiser_deleteRubber');
+  assert.equal(logged.detail.deletedRubber.hands.length, 1);
+  assert.equal(logged.session_id, null);
+  assert.equal((await call(admin, 'POST', { action: 'clearSession', eventId: ev })).body.deletedRubber, 1);
+});

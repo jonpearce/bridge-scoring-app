@@ -818,3 +818,11 @@ body.splash .login { min-height: calc(100dvh - 60px); }
 .mode-btn.mode-alt strong { font-size: 1.1rem; }
 .mode-btn.mode-alt span { font-size: 1rem; font-weight: 500; }
 .mode-btn.mode-alt ~ .mode-back { margin-top: 14px; }
+
+/* rubber set-up: suggestion box beside the drag handle */
+.dline .ac { flex: 1; min-width: 0; }
+.dline .ac .input { width: 100%; }
+/* organiser's Day summary: rubber games */
+.dir-head.rb { background: #8a4b00; color: #fff; padding: 8px 12px; border-radius: 8px; }
+.rg-sub { display: block; font-weight: 500; }
+.rg-pts { display: block; font-weight: 500; }

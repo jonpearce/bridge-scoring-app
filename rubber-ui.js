@@ -3,13 +3,15 @@ import { scoreRubberGame } from './lib/rubber.js';
 import { strainSymbol, seatName, sideOf, contractText, outcomeText } from './lib/chicago.js';
 
 export function rubberScreens(app) {
-  const { $app, esc, shell, errorBlock, api, go, toast, store, uuid, sheet, closeSheet, state, sessionPicker, wireSessionPicker, logoutButton, wireLogout } = app;
+  const { loadDay, nameList, nameSuggest, closeKnownName, logEvent, $app, esc, shell, errorBlock, api, go, toast, store, uuid, sheet, closeSheet, state, sessionPicker, wireSessionPicker, logoutButton, wireLogout } = app;
   let entry = null;   // the hand being entered: { gameId, index|null, e }
+  let fromDay = false;   // organiser opened this game from Day summary
 
   const nkey = (n) => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
   const pair = (p) => p.map(esc).join(' &amp; ');
   const myIds = () => store.get('rgames', []);
   const remember = (id) => { if (!myIds().includes(id)) store.set('rgames', [...myIds(), id].slice(-50)); store.set('rgame', id); };
+  const forget = (id) => { store.set('rgames', myIds().filter((x) => x !== id)); if (store.get('rgame') === id) store.del('rgame'); };
   const isMine = (g) => {
     if (myIds().includes(g.id)) return true;
     const names = (store.get('prefs', {}).names || []).map(nkey);
@@ -94,18 +96,18 @@ export function rubberScreens(app) {
 
   // ---------- set-up ----------
   async function renderNew() {
-    const names = state.data.names || [];
+    await loadDay().catch(() => {});   // the latest names from all phones
+    const names = nameList();
     const mineNames = store.get('prefs', {}).names || [];
     let games = [];
     try { games = (await listGames()).filter((g) => !g.finished); } catch (e) { $app.innerHTML = shell('play', errorBlock(e.message)); return; }
-    const box = (n, label, val) => `<div class="drow" data-row><label class="lbl" for="${n}">${label}</label><div class="dline">${HANDLE(n)}<input id="${n}" name="${n}" class="input" list="rnames" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words"></div></div>`;
+    const box = (n, label, val) => `<div class="drow" data-row><label class="lbl" for="${n}">${label}</label><div class="dline">${HANDLE(n)}<div class="ac"><input id="${n}" name="${n}" class="input" value="${esc(val || '')}" required maxlength="40" autocomplete="off" autocapitalize="words"></div></div></div>`;
     $app.innerHTML = shell('play', `
       <header class="top"><a href="#/play" class="back">‹ Back</a><h1>Rubber bridge</h1></header>
       <form id="rf" class="stack" autocomplete="off">
         <section class="card stack">
           <p class="note"><strong>Enter the names in order around the table</strong>, clockwise, starting with whoever deals first. The app then knows who deals, and opens the bidding, each hand. Partners sit opposite (1st with 3rd, 2nd with 4th). In the wrong order? Drag a name by its &#9776; handle.</p>
-          ${box('p1', '1st: deals first', mineNames[0])}${box('p2', '2nd: on the dealer’s left')}${box('p3', '3rd: partner of 1st', mineNames[1])}${box('p4', '4th: partner of 2nd')}
-          <datalist id="rnames">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></section>
+          ${box('p1', '1st: deals first', mineNames[0])}${box('p2', '2nd: on the dealer’s left')}${box('p3', '3rd: partner of 1st', mineNames[1])}${box('p4', '4th: partner of 2nd')}</section>
         <p class="err" id="rerr" role="alert"></p>
         <button class="btn go big block" type="submit">Start playing</button>
       </form>
@@ -113,14 +115,31 @@ export function rubberScreens(app) {
     const f = document.getElementById('rf'), token = uuid();
     const inputs = [f.p1, f.p2, f.p3, f.p4];
     dragOrder(f, () => inputs.map((i) => i.value), (list) => inputs.forEach((i, k) => (i.value = list[k])));
+    nameSuggest(f, ['p1', 'p2', 'p3', 'p4'], names);
+    const newNameOk = new Set();
     f.onsubmit = async (ev) => {
       ev.preventDefault();
+      // As for duplicate: a new name very like a known one is probably a misspelling.
+      for (const box of inputs) {
+        const typed = box.value.trim().replace(/\s+/g, ' ');
+        const close = closeKnownName(typed, names);
+        if (!close || newNameOk.has(typed.toLowerCase())) continue;
+        logEvent('similar_name_asked', { typed, known: close });
+        return sheet(`<h2>Did you mean ${esc(close)}?</h2>
+          <p><strong>${esc(typed)}</strong> hasn’t played before, but <strong>${esc(close)}</strong> has.</p>
+          <button class="btn go big block" id="useKnown">Use ${esc(close)}</button>
+          <button class="btn big block" id="keepNew">No — ${esc(typed)} is a different person</button>`, (root) => {
+          root.querySelector('#useKnown').onclick = () => { closeSheet(); logEvent('similar_name_used_known', { typed, known: close }); box.value = close; f.requestSubmit(); };
+          root.querySelector('#keepNew').onclick = () => { closeSheet(); logEvent('similar_name_kept_new', { typed, known: close }); newNameOk.add(typed.toLowerCase()); f.requestSubmit(); };
+        });
+      }
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
       try {
         const { game } = await api('rubber', { method: 'POST', body: { eventId: state.data.event.id, clientToken: token,
           players: { N: f.p1.value, E: f.p2.value, S: f.p3.value, W: f.p4.value } } });
         store.set('prefs', { names: [game.players.N, game.players.S] });
         remember(game.id);
+        loadDay().catch(() => {});   // so any new name is suggested straight away
         go(`#/rubber/${game.id}`);
       } catch (e) { btn.disabled = false; document.getElementById('rerr').textContent = e.message; }
     };
@@ -130,8 +149,13 @@ export function rubberScreens(app) {
   // ---------- playing ----------
   async function renderGame(r) {
     let game;
-    try { game = await getGame(r.a); } catch (e) { $app.innerHTML = shell('play', errorBlock(e.message)); return; }
-    remember(game.id);
+    fromDay = r.b === 'day' && state.admin;
+    try { game = await getGame(r.a); } catch (e) {
+      if (e.status === 404) forget(r.a);
+      $app.innerHTML = shell('play', errorBlock(e.message)); return;
+    }
+    // The organiser checking someone else's game doesn't make it one of this phone's games.
+    if (!fromDay) remember(game.id);
     draw(game);
   }
 
@@ -171,6 +195,7 @@ export function rubberScreens(app) {
     const between = sc.betweenRubbers && !game.finished;
     $app.innerHTML = shell('play', `<div id="rg">
       ${between ? `<section class="card rbetween">${game.hands.length ? '<strong>Rubber finished.</strong>' : '<strong>Check the seating.</strong>'} <button type="button" class="btn" data-act="partners">${game.hands.length ? 'Change partners' : 'Change order'}</button></section>` : ''}
+      ${fromDay ? '<a href="#/day" class="back">‹ Back to Day summary</a>' : ''}
       ${game.finished ? '<p class="note">This game is finished. <button class="link" data-act="reopen">Reopen it</button></p>' : ''}
       ${keypad}
       ${pad(game, sc)}
@@ -277,5 +302,43 @@ export function rubberScreens(app) {
     loadFont(); wireSessionPicker(); wireLogout();
   }
 
-  return { renderNew, renderGame, renderReview };
+  // ---------- Day summary (organiser only): every rubber game in the session ----------
+  const names4 = (g) => `${pair([g.players.N, g.players.S])} v ${pair([g.players.E, g.players.W])}`;
+  const handCount = (n) => `${n} hand${n === 1 ? '' : 's'}`;
+  function daySection(games) {
+    if (!games.length) return '';
+    const at = (g) => new Date(g.createdAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+    return `<h2 class="dir-head rb">Rubber bridge games</h2>
+      <p class="muted small">Scored just between the four players, so they aren’t ranked with duplicate. Tap a game to see its score pad.</p>
+      ${games.slice().reverse().map((g) => {
+        const sc = scoreRubberGame(g.hands, g.finished);
+        const pts = Object.entries(sc.totals).sort((a, b) => b[1] - a[1]).map(([n, p]) => `${esc(n)} <strong>${p}</strong>`).join(' · ');
+        return `<details class="input explain rgame-row" id="adm-rg-${g.id}">
+          <summary>${names4(g)}<span class="muted small rg-sub">${at(g)} · ${handCount(g.hands.length)} · ${g.finished ? 'finished' : 'in play'}</span>${pts ? `<span class="rg-pts">${pts}</span>` : ''}</summary>
+          <div class="stack">${g.hands.length ? pad(g, sc) : '<p class="muted">No hands entered yet.</p>'}
+            <a class="btn block" href="#/rubber/${g.id}/day">${g.finished ? 'Open to correct hands ›' : 'Open / correct hands ›'}</a>
+            <button type="button" class="btn danger block" data-rdel="${g.id}">Delete this game</button></div></details>`;
+      }).join('')}`;
+  }
+  function wireDay(games, after) {
+    if (games.length) loadFont();
+    $app.querySelectorAll('[data-rdel]').forEach((b) => (b.onclick = () => {
+      const g = games.find((x) => x.id === b.dataset.rdel);
+      sheet(`<h2>Delete this rubber game?</h2><p><strong>${names4(g)}</strong>, ${handCount(g.hands.length)}.</p>
+        <p>It will be removed for everyone. This can’t be undone.</p>
+        <button class="btn danger big block" id="yes">Yes, delete this game</button>`, (root) => {
+        root.querySelector('#yes').onclick = async () => {
+          closeSheet();
+          try {
+            const out = await api('admin', { method: 'POST', body: { action: 'deleteRubber', id: g.id } });
+            forget(g.id);
+            if (out.sessionRemoved) store.del('event');
+            await after(out.sessionRemoved ? 'Game deleted · the empty session was removed from the history' : 'Game deleted');
+          } catch (e) { toast(e.message, 'error'); }
+        };
+      });
+    }));
+  }
+
+  return { renderNew, renderGame, renderReview, daySection, wireDay, listGames };
 }

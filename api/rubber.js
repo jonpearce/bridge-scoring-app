@@ -8,6 +8,7 @@
 //           'partners' {players} · 'finish' · 'reopen'
 import { handler, send, readJson, requireAuth, db, HttpError, resolveEvent, cleanName, logEvent } from './_lib.js';
 import { SEAT_ORDER, scoreRubberGame } from '../lib/rubber.js';
+import { knownSpellings } from './sessions.js';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const toGame = (g) => ({ id: g.id, eventId: g.event_id, players: g.players, hands: g.hands || [], finished: !!g.finished, version: g.version, createdAt: g.created_at });
@@ -43,7 +44,8 @@ export default handler({
   POST: async (req, res) => {
     requireAuth(req);
     const b = await readJson(req);
-    const players = cleanSeats(b.players);
+    const spell = await knownSpellings();
+    const players = cleanSeats(Object.fromEntries(SEAT_ORDER.map((k) => [k, spell(b.players?.[k])])));
     const token = UUID.test(b.clientToken || '') ? b.clientToken : null;
     // A double tap returns the game already made.
     const again = token && (await db(`chi_rubber_games?client_token=eq.${token}&select=*`))[0];

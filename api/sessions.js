@@ -23,7 +23,7 @@ export default handler({
     if (!events.some((e) => e.id === ev.id)) events.unshift(ev);
     const [rows, past, hidden, added, settings, fixes] = await Promise.all([
       db(`chi_sessions?event_id=eq.${ev.id}&select=${SELECT}&order=created_at.asc`),
-      db('chi_sessions?select=ns_p1,ns_p2,ew_p1,ew_p2,created_at&order=created_at.desc&limit=2000'),
+      pastNameRows(),
       db('chi_hidden_names?select=name_key,name,hidden_at&order=name.asc'),
       db('chi_added_names?select=name_key,name,added_at'),
       getSettings(),
@@ -178,6 +178,17 @@ function lastUse(rows) {
   return seen;
 }
 
+// Every row that holds player names, newest first: duplicate tables and casual
+// rubber games, so both set-up screens suggest the same names.
+export async function pastNameRows() {
+  const [tables, games] = await Promise.all([
+    db('chi_sessions?select=ns_p1,ns_p2,ew_p1,ew_p2,created_at&order=created_at.desc&limit=2000'),
+    db('chi_rubber_games?select=players,created_at&order=created_at.desc&limit=2000'),
+  ]);
+  const rubber = games.map((g) => ({ ns_p1: g.players?.N, ns_p2: g.players?.S, ew_p1: g.players?.E, ew_p2: g.players?.W, created_at: g.created_at }));
+  return [...tables, ...rubber].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+
 // Splits names into those suggested and those the organiser removed.
 // A removed name returns if a game created after its removal uses it.
 export function nameLists(rows, hiddenRows, addedRows = []) {
@@ -200,9 +211,9 @@ export function nameLists(rows, hiddenRows, addedRows = []) {
 // A name typed with different capitals or spacing ("ROB V", "rob  v") is the
 // same person: use the spelling already in use (or the organiser's correction).
 const nameKey = (n) => cleanName(n).toLowerCase();
-async function useKnownSpellings(row) {
+export async function knownSpellings() {
   const [rows, added, fixes] = await Promise.all([
-    db('chi_sessions?select=ns_p1,ns_p2,ew_p1,ew_p2,created_at&order=created_at.desc&limit=2000'),
+    pastNameRows(),
     db('chi_added_names?select=name_key,name,added_at'),
     db('chi_name_fixes?select=from_key,to_name'),
   ]);
@@ -210,9 +221,12 @@ async function useKnownSpellings(row) {
   for (const a of added) known.set(a.name_key, a.name);
   for (const [k, v] of lastUse(rows)) known.set(k, v.name);   // most recent spelling wins
   for (const f of fixes) known.set(f.from_key, f.to_name);
+  return (name) => cleanName(known.get(cleanName(name).toLowerCase()) || name);
+}
+async function useKnownSpellings(row) {
+  const spell = await knownSpellings();
   for (const k of ['ns_p1', 'ns_p2', 'ew_p1', 'ew_p2']) {
-    const hit = known.get(nameKey(row[k]));
-    if (hit) row[k] = cleanName(hit);
+    row[k] = spell(row[k]);
   }
   const keys = ['ns_p1', 'ns_p2', 'ew_p1', 'ew_p2'].map((k) => nameKey(row[k]));
   const twice = keys.find((k, i) => keys.indexOf(k) !== i);
